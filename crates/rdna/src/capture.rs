@@ -209,6 +209,7 @@ fn translate_one(shader_dir: &std::path::Path, addr: u64, u: &Use) -> Result<Out
 		dep_loads: false,
 		marks_part: false,
 		marks_held: false,
+		mark_fn: false,
 		// RDNA_SGPR_UBO=<n>: `Spec::sgpr_ubo` (validation).
 		sgpr_ubo: std::env::var("RDNA_SGPR_UBO")
 			.ok()

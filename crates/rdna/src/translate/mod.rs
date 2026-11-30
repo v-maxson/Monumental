@@ -453,6 +453,12 @@ pub struct Spec {
 	/// no marks and touch no page (C5: a held page's release copies it
 	/// whole from the mirror, so its words need no marks).
 	pub marks_held: bool,
+	/// With `write_marks`, in programs of at most [`MARK_FN_MAX_INSTS`]
+	/// instructions each store's marking past its resource's loads
+	/// (`mark_dwords_once`) is a call to a function of the module, one per
+	/// dword count, marked DontInline, instead of the same code at every
+	/// store: the same marks in fewer blocks for the driver.
+	pub mark_fn: bool,
 	/// How the SGPR data binding is declared: 0 a storage buffer (u32
 	/// array), 1 a uniform buffer (`BindingKind::SgprUniform`: a std140
 	/// array of uvec4 sized to the plan's SGPR data) where the binding is the
@@ -495,6 +501,12 @@ pub struct Spec {
 	/// position.
 	pub outlier: Option<(u32, u64)>,
 }
+
+/// The largest program whose marks `Spec::mark_fn` calls. NVIDIA (RTX 5070,
+/// 617.42) compiled the 3,516 learned compute programs' marks as calls in
+/// 40.6% less time with this cutoff; the slowest programs above it compiled
+/// up to 56% slower with calls.
+pub const MARK_FN_MAX_INSTS: usize = 9000;
 
 /// The guest page table of GPU-resolved chains (`Spec::gpu_loads`,
 /// `gpu_res`): per 4 KiB page of [PT_BASE, PT_END) a u64, the device address
@@ -628,6 +640,10 @@ impl std::hash::Hash for Spec {
 		}
 		if self.marks_held {
 			0x4D48_4C44u32.hash(state);
+		}
+		if self.mark_fn {
+			0x4D46_4E43u32.hash(state);
+			MARK_FN_MAX_INSTS.hash(state);
 		}
 		if self.touch_test {
 			0x5454_5354u32.hash(state);
@@ -1044,6 +1060,11 @@ pub(crate) struct T<'a> {
 	/// The written-bit map binding (`Spec::write_marks`, programs with
 	/// written buffers).
 	pub marks: Option<Word>,
+	/// `Spec::mark_fn` for a program within `MARK_FN_MAX_INSTS`.
+	pub mark_calls: bool,
+	/// The marking functions' ids by dword count (index n - 1), taken at
+	/// their first call and emitted after `main`.
+	pub mark_fns: [Option<Word>; 4],
 	/// Hardware lane index within the wave (compute: from the local index).
 	pub lane_id: Option<Word>,
 	/// LocalInvocationIndex (compute).
@@ -3257,6 +3278,8 @@ pub fn translate(code: &[Inst], plan: &Plan, spec: &Spec) -> R<Output> {
 		loop_ctr: None,
 		dump_buf: None,
 		lod_stats_var: None,
+		mark_calls: spec.mark_fn && code.len() <= MARK_FN_MAX_INSTS,
+		mark_fns: [None; 4],
 		helper_var: None,
 		wg_id: None,
 		vertex_ids: None,
@@ -3948,6 +3971,7 @@ pub fn translate(code: &[Inst], plan: &Plan, spec: &Spec) -> R<Output> {
 		}
 	}
 	ok(tr.b.end_function())?;
+	mem::emit_mark_fns(&mut tr)?;
 
 	let model = match spec.stage {
 		Stage::Vertex => ExecutionModel::Vertex,
@@ -5448,6 +5472,7 @@ impl Spec {
 			dep_loads,
 			marks_part,
 			marks_held,
+			mark_fn,
 			sgpr_ubo,
 			gpu_loads,
 			gpu_res,
@@ -5487,6 +5512,7 @@ impl Spec {
 			*marks_part,
 			*marks_held,
 			*pt_linear,
+			*mark_fn,
 		];
 		let mask: u64 = flags
 			.iter()
@@ -5796,6 +5822,7 @@ impl Spec {
 			dep_loads: f(28),
 			marks_part: f(29),
 			marks_held: f(30),
+			mark_fn: f(32),
 			sgpr_ubo,
 			gpu_loads,
 			gpu_res,
@@ -5898,6 +5925,7 @@ mod tests {
 		s.dep_loads = b();
 		s.marks_part = b();
 		s.marks_held = b();
+		s.mark_fn = b();
 		s.sgpr_ubo = 7;
 		s.gpu_loads = 0xdead_beef_0000_1234;
 		s.gpu_res = 0x55;
@@ -5994,6 +6022,7 @@ mod tests {
 			dep_loads: false,
 			marks_part: false,
 			marks_held: false,
+			mark_fn: false,
 			sgpr_ubo: 0,
 			gpu_loads: 0,
 			gpu_res: 0,
@@ -6233,6 +6262,42 @@ mod tests {
 				std::fs::write(std::path::Path::new(&dir).join(name), bytes)
 					.unwrap();
 			}
+		}
+		// `Spec::mark_fn`, as front end 2 marks (partitioned, C5, the touch
+		// test): the same bindings and warnings, the marking in DontInline
+		// functions that the stores call, a shorter module.
+		spec.touch_test = true;
+		let inline = translate(&code, &plan, &spec).unwrap();
+		spec.mark_fn = true;
+		let called = translate(&code, &plan, &spec).unwrap();
+		assert_eq!(inline.bindings.len(), called.bindings.len());
+		assert_eq!(marks(&called), 1);
+		assert_eq!(inline.warnings, called.warnings);
+		let m = rspirv::dr::load_words(&called.spirv).unwrap();
+		assert!(m.functions.len() > 1);
+		for f in &m.functions[1..] {
+			let def = f.def.as_ref().unwrap();
+			assert_eq!(
+				def.operands[0],
+				rspirv::dr::Operand::FunctionControl(
+					spirv::FunctionControl::DONT_INLINE
+				)
+			);
+		}
+		assert!(m.functions[0]
+			.blocks
+			.iter()
+			.flat_map(|b| &b.instructions)
+			.any(|i| i.class.opcode == spirv::Op::FunctionCall));
+		assert!(called.spirv.len() < inline.spirv.len());
+		if let Ok(dir) = std::env::var("RDNA_MARKS_DUMP") {
+			let bytes: Vec<u8> =
+				called.spirv.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("write_marks_fn.spv"),
+				bytes,
+			)
+			.unwrap();
 		}
 	}
 

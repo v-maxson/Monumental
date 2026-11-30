@@ -2656,6 +2656,7 @@ fn cs_spec(addr: u64, rsrc2: u32, local: [u32; 3], wave64: bool, code_hash: u64)
 		dep_loads: super::tune::tr_ballast() & 2 != 0,
 		marks_part: marks_part_wanted(),
 		marks_held: marks_held_wanted(),
+		mark_fn: marks_wanted(),
 		sgpr_ubo: super::tune::sgpr_ubo(),
 		gpu_loads: 0,
 		gpu_res: 0,
@@ -2774,6 +2775,7 @@ pub(crate) fn apply_modes(spec: &mut rdna::translate::Spec, code_hash: u64) {
 	spec.lockstep_off = no_lockstep_program(code_hash) && !plain_modes();
 	spec.sg_waves = sg_wave_program(code_hash) && !plain_modes();
 	spec.sg_appends = append_program(code_hash) && !plain_modes();
+	spec.mark_fn = spec.write_marks;
 }
 
 /// Whether every compute program runs in the mode the translator picks from its code alone, the
@@ -3486,6 +3488,7 @@ fn ps_spec(addr: u64, rsrc2: u32, ctx: &dyn Fn(u32) -> u32) -> Spec {
 		dep_loads: super::tune::tr_ballast() & 2 != 0,
 		marks_part: marks_part_wanted(),
 		marks_held: marks_held_wanted(),
+		mark_fn: marks_wanted(),
 		sgpr_ubo: super::tune::sgpr_ubo(),
 		gpu_loads: 0,
 		gpu_res: 0,
@@ -3978,6 +3981,7 @@ fn ngg_spec(addr: u64, rsrc2: u32, stages: u32, insts: &[rdna::Inst]) -> Spec {
 		dep_loads: super::tune::tr_ballast() & 2 != 0,
 		marks_part: marks_part_wanted(),
 		marks_held: marks_held_wanted(),
+		mark_fn: marks_wanted(),
 		sgpr_ubo: super::tune::sgpr_ubo(),
 		gpu_loads: 0,
 		gpu_res: 0,
@@ -5418,6 +5422,7 @@ pub(crate) fn vertex_spec(
 		dep_loads: super::tune::tr_ballast() & 2 != 0,
 		marks_part: marks_part_wanted(),
 		marks_held: marks_held_wanted(),
+		mark_fn: marks_wanted(),
 		sgpr_ubo: super::tune::sgpr_ubo(),
 		gpu_loads: 0,
 		gpu_res: 0,
@@ -5495,6 +5500,7 @@ pub(crate) fn pixel_spec(
 		dep_loads: super::tune::tr_ballast() & 2 != 0,
 		marks_part: marks_part_wanted(),
 		marks_held: marks_held_wanted(),
+		mark_fn: marks_wanted(),
 		sgpr_ubo: super::tune::sgpr_ubo(),
 		gpu_loads: 0,
 		gpu_res: 0,
@@ -5582,6 +5588,7 @@ pub(crate) fn compute_spec(
 		dep_loads: super::tune::tr_ballast() & 2 != 0,
 		marks_part: marks_part_wanted(),
 		marks_held: marks_held_wanted(),
+		mark_fn: marks_wanted(),
 		sgpr_ubo: super::tune::sgpr_ubo(),
 		gpu_loads: 0,
 		gpu_res: 0,

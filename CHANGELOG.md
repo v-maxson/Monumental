@@ -8,6 +8,9 @@
   are gone.
 - Everything Monumental keeps (settings, saves, logs, shaders, benchmarks) is in the `user`
   folder beside the programs; nothing goes to `%APPDATA%` any more.
+- Shaders prepare about 40% faster: the bookkeeping that tracks which memory the GPU wrote is
+  compiled once per shader instead of at every store. Shaders are prepared once more after this
+  update.
 - After a graphics driver update, only the shaders you have used are prepared again.
 - A benchmark (`monumental.exe --prepare-play bench`) plays a fixed route and reports frame
   times, load times and memory.

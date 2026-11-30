@@ -1810,15 +1810,67 @@ fn mark_dwords(tr: &mut T, r: usize, d0: Word, n: u32) -> R<()> {
 }
 
 fn mark_dwords_once(tr: &mut T, r: usize, d0: Word, n: u32) -> R<()> {
-	let Some(marks) = tr.marks else { return Ok(()) };
-	let (u, b) = (tr.t.u32, tr.t.bool_);
+	if tr.marks.is_none() {
+		return Ok(());
+	}
+	if !tr.mark_calls {
+		return mark_body(tr, MarkRes::Res(r), d0, n);
+	}
 	let base = tr.addr_info(r, 3)?;
+	let bias = tr.res_info(r, 0)?;
+	let bound = tr.res_info(r, 2)?;
+	let f = *tr.mark_fns[n as usize - 1].get_or_insert_with(|| tr.b.id());
+	let void = tr.b.type_void();
+	e(tr.b.function_call(void, None, f, [base, bias, bound, d0]))?;
+	Ok(())
+}
+
+/// `Spec::mark_fn`: the marking functions `mark_dwords_once` called, each
+/// `mark_body` for its dword count over its parameters (map word base, bias,
+/// bound bytes, first dword). Run after `main` has ended.
+pub(super) fn emit_mark_fns(tr: &mut T) -> R<()> {
+	for (i, f) in tr.mark_fns.into_iter().enumerate() {
+		let Some(f) = f else { continue };
+		let (void, u) = (tr.b.type_void(), tr.t.u32);
+		let ty = tr.b.type_function(void, [u; 4]);
+		e(tr.b.begin_function(void, Some(f), spirv::FunctionControl::DONT_INLINE, ty))?;
+		let mut p = [0; 4];
+		for v in &mut p {
+			*v = e(tr.b.function_parameter(u))?;
+		}
+		e(tr.begin_block(None))?;
+		mark_body(tr, MarkRes::Params(p[0], p[1], p[2]), p[3], i as u32 + 1)?;
+		ok(tr.b.ret())?;
+		ok(tr.b.end_function())?;
+	}
+	Ok(())
+}
+
+/// Where `mark_body` takes a resource's first map word (u32::MAX: unmarked),
+/// bias and bound bytes: its address entry and info block, or a marking
+/// function's parameters.
+#[derive(Clone, Copy)]
+enum MarkRes {
+	Res(usize),
+	Params(Word, Word, Word),
+}
+
+/// `mark_dwords_once` for a resource whose marks binding exists.
+fn mark_body(tr: &mut T, res: MarkRes, d0: Word, n: u32) -> R<()> {
+	let marks = tr.marks.ok_or("marks without their binding")?;
+	let (u, b) = (tr.t.u32, tr.t.bool_);
+	let base = match res {
+		MarkRes::Res(r) => tr.addr_info(r, 3)?,
+		MarkRes::Params(base, ..) => base,
+	};
 	let none = tr.u(u32::MAX);
 	let marked = e(tr.b.i_not_equal(b, None, base, none))?;
 	// The binding's dwords end at bias + bound bytes (rounded up: robust
 	// access takes the last dword whole): d0 + n <= that, without wrapping.
-	let bias = tr.res_info(r, 0)?;
-	let bound = tr.res_info(r, 2)?;
+	let (bias, bound) = match res {
+		MarkRes::Res(r) => (tr.res_info(r, 0)?, tr.res_info(r, 2)?),
+		MarkRes::Params(_, bias, bound) => (bias, bound),
+	};
 	let k3 = tr.u(3);
 	let end = e(tr.b.i_add(u, None, bound, bias))?;
 	let end = e(tr.b.i_add(u, None, end, k3))?;

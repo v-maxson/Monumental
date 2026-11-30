@@ -2120,6 +2120,11 @@ pub fn run(args: &[String], src: &dsconfig::zar::Source) -> i32 {
 		if on("DS_CB_NO_LOD") {
 			spec.lod_stats = false;
 		}
+		// DS_CB_MARK_FN=1: the marking as DontInline functions (`Spec::mark_fn`, which
+		// specs stored before it lack; same results).
+		if on("DS_CB_MARK_FN") {
+			spec.mark_fn = true;
+		}
 		// (Learned specs as a preparation keys them now; `DS_CB_FORMATS=1`
 		// keeps the formats the learned dispatches had instead of the
 		// run-time decode, `FORMAT_RT`: what specializing them would save.)
