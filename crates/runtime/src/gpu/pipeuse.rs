@@ -21,8 +21,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
 
 struct State {
-    session: u64,
-    recent: HashSet<u64>,
+	session: u64,
+	recent: HashSet<u64>,
 }
 
 static STATE: OnceLock<State> = OnceLock::new();
@@ -40,17 +40,23 @@ thread_local! {
 
 /// The usage file beside the shader-spec store (`precompile::set_store`).
 pub fn set_path(store: &std::path::Path) {
-    let mut name = store.file_name().map(|n| n.to_os_string()).unwrap_or_default();
-    name.push(".used");
-    let _ = PATH.set(store.with_file_name(name));
+	let mut name = store
+		.file_name()
+		.map(|n| n.to_os_string())
+		.unwrap_or_default();
+	name.push(".used");
+	let _ = PATH.set(store.with_file_name(name));
 }
 
 fn keep_sessions() -> u64 {
-    std::env::var("DS_PIPE_RECENT").ok().and_then(|v| v.parse().ok()).unwrap_or(16)
+	std::env::var("DS_PIPE_RECENT")
+		.ok()
+		.and_then(|v| v.parse().ok())
+		.unwrap_or(16)
 }
 
 fn state() -> &'static State {
-    STATE.get_or_init(|| {
+	STATE.get_or_init(|| {
         let mut last: HashMap<u64, u64> = HashMap::new();
         let mut top = 0u64;
         let mut lines = 0u64;
@@ -96,63 +102,72 @@ fn state() -> &'static State {
 
 /// Whether a recent session used the pipeline of `key`.
 pub fn recent(key: u64) -> bool {
-    state().recent.contains(&key)
+	state().recent.contains(&key)
 }
 
 /// A draw or dispatch used the pipeline of `key`.
 #[inline]
 pub fn note(key: u64) {
-    if HERE.with(|h| h.borrow().contains(&key)) {
-        return;
-    }
-    note_slow(key);
+	if HERE.with(|h| h.borrow().contains(&key)) {
+		return;
+	}
+	note_slow(key);
 }
 
 #[cold]
 fn note_slow(key: u64) {
-    HERE.with(|h| h.borrow_mut().insert(key));
-    let first = NOTED.lock().get_or_insert_with(HashSet::new).insert(key);
-    if first {
-        STATS[0].fetch_add(1, Ordering::Relaxed);
-        PENDING.lock().push(key);
-    }
+	HERE.with(|h| h.borrow_mut().insert(key));
+	let first = NOTED.lock().get_or_insert_with(HashSet::new).insert(key);
+	if first {
+		STATS[0].fetch_add(1, Ordering::Relaxed);
+		PENDING.lock().push(key);
+	}
 }
 
 /// Appends the keys used since the last flush.
 fn flush() {
-    let keys = std::mem::take(&mut *PENDING.lock());
-    if keys.is_empty() {
-        return;
-    }
-    let Some(p) = PATH.get() else { return };
-    let s = state().session;
-    let mut out = String::with_capacity(keys.len() * 24);
-    for k in &keys {
-        out.push_str(&format!("{s} {k:016x}\n"));
-    }
-    match std::fs::OpenOptions::new().create(true).append(true).open(p).and_then(|mut f| f.write_all(out.as_bytes())) {
-        Ok(()) => {
-            STATS[1].fetch_add(keys.len() as u64, Ordering::Relaxed);
-        }
-        Err(e) => {
-            static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if !WARNED.swap(true, Ordering::Relaxed) {
-                crate::warn!("gpu: pipeline uses not stored in {} ({e})", p.display());
-            }
-        }
-    }
+	let keys = std::mem::take(&mut *PENDING.lock());
+	if keys.is_empty() {
+		return;
+	}
+	let Some(p) = PATH.get() else { return };
+	let s = state().session;
+	let mut out = String::with_capacity(keys.len() * 24);
+	for k in &keys {
+		out.push_str(&format!("{s} {k:016x}\n"));
+	}
+	match std::fs::OpenOptions::new()
+		.create(true)
+		.append(true)
+		.open(p)
+		.and_then(|mut f| f.write_all(out.as_bytes()))
+	{
+		Ok(()) => {
+			STATS[1].fetch_add(keys.len() as u64, Ordering::Relaxed);
+		}
+		Err(e) => {
+			static WARNED: std::sync::atomic::AtomicBool =
+				std::sync::atomic::AtomicBool::new(false);
+			if !WARNED.swap(true, Ordering::Relaxed) {
+				crate::warn!(
+					"gpu: pipeline uses not stored in {} ({e})",
+					p.display()
+				);
+			}
+		}
+	}
 }
 
 /// Status line part.
 pub fn line() -> String {
-    if STATE.get().is_none() {
-        return String::new();
-    }
-    format!(
-        "pipeline uses (session {}): {} pipelines used this session, {} written; {} used in recent sessions",
-        state().session,
-        STATS[0].load(Ordering::Relaxed),
-        STATS[1].load(Ordering::Relaxed),
-        STATS[2].load(Ordering::Relaxed)
-    )
+	if STATE.get().is_none() {
+		return String::new();
+	}
+	format!(
+		"pipeline uses (session {}): {} pipelines used this session, {} written; {} used in recent sessions",
+		state().session,
+		STATS[0].load(Ordering::Relaxed),
+		STATS[1].load(Ordering::Relaxed),
+		STATS[2].load(Ordering::Relaxed)
+	)
 }

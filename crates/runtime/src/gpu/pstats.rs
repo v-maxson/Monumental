@@ -12,34 +12,41 @@ use std::ffi::CStr;
 
 /// Whether statistics are captured (extension enabled at device creation).
 pub fn enabled() -> bool {
-    ctx().exec_props.is_some()
+	ctx().exec_props.is_some()
 }
 
 /// Creation flags for captured statistics.
 pub fn flags() -> vk::PipelineCreateFlags {
-    if enabled() {
-        vk::PipelineCreateFlags::CAPTURE_STATISTICS_KHR
-    } else {
-        vk::PipelineCreateFlags::empty()
-    }
+	if enabled() {
+		vk::PipelineCreateFlags::CAPTURE_STATISTICS_KHR
+	} else {
+		vk::PipelineCreateFlags::empty()
+	}
 }
 
 /// Logs the statistics of each executable of `pipeline`.
 pub fn report(pipeline: vk::Pipeline, label: &str) {
-    let Some(ep) = ctx().exec_props.as_ref() else { return };
-    let info = vk::PipelineInfoKHR::default().pipeline(pipeline);
-    let execs = match unsafe { ep.get_pipeline_executable_properties(&info) } {
-        Ok(v) => v,
-        Err(e) => {
-            crate::warn!("pipeline stats {label}: {e}");
-            return;
-        }
-    };
-    for (i, x) in execs.iter().enumerate() {
-        let name = unsafe { CStr::from_ptr(x.name.as_ptr()) }.to_string_lossy().into_owned();
-        let ei = vk::PipelineExecutableInfoKHR::default().pipeline(pipeline).executable_index(i as u32);
-        let stats = unsafe { ep.get_pipeline_executable_statistics(&ei) }.unwrap_or_default();
-        let list: Vec<String> = stats
+	let Some(ep) = ctx().exec_props.as_ref() else {
+		return;
+	};
+	let info = vk::PipelineInfoKHR::default().pipeline(pipeline);
+	let execs = match unsafe { ep.get_pipeline_executable_properties(&info) } {
+		Ok(v) => v,
+		Err(e) => {
+			crate::warn!("pipeline stats {label}: {e}");
+			return;
+		}
+	};
+	for (i, x) in execs.iter().enumerate() {
+		let name = unsafe { CStr::from_ptr(x.name.as_ptr()) }
+			.to_string_lossy()
+			.into_owned();
+		let ei = vk::PipelineExecutableInfoKHR::default()
+			.pipeline(pipeline)
+			.executable_index(i as u32);
+		let stats =
+			unsafe { ep.get_pipeline_executable_statistics(&ei) }.unwrap_or_default();
+		let list: Vec<String> = stats
             .iter()
             .map(|s| {
                 let n = unsafe { CStr::from_ptr(s.name.as_ptr()) }.to_string_lossy();
@@ -54,6 +61,10 @@ pub fn report(pipeline: vk::Pipeline, label: &str) {
                 format!("{n}={v}")
             })
             .collect();
-        crate::info!("pipeline stats {label} [{name}, subgroup {}]: {}", x.subgroup_size, list.join(", "));
-    }
+		crate::info!(
+			"pipeline stats {label} [{name}, subgroup {}]: {}",
+			x.subgroup_size,
+			list.join(", ")
+		);
+	}
 }
