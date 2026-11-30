@@ -383,21 +383,6 @@ pub fn offered(name: &str) -> bool {
 	ready(k) || (k == Kind::Dlss && DLSS_DEVICE_OK.load(Relaxed) && !DLSS_FAILED.load(Relaxed))
 }
 
-/// The choices the settings offer: the TAA and the upscalers ready here.
-pub fn choices() -> Vec<(String, String)> {
-	let mut v = vec![("off".to_string(), "TAA (the game's)".to_string())];
-	if ready(Kind::Dlss) {
-		v.push(("dlss".into(), "DLSS".into()));
-	}
-	if ready(Kind::Xess) {
-		v.push(("xess".into(), "XeSS".into()));
-	}
-	if ready(Kind::Fsr) {
-		v.push(("fsr".into(), "FSR".into()));
-	}
-	v
-}
-
 /// The textures' level-of-detail bias added to the title's own while an upscaler fills in from
 /// below its output, in 1/16 steps (0 otherwise): the upscalers' guidance, log2 of the render
 /// size over the output's (`note_sizes`, each vblank), so that surfaces keep the detail the
@@ -959,6 +944,7 @@ pub fn set_jitter_scale(x: f32, y: f32) {
 }
 
 /// The Halton(2, 3) point `i` (from 1), centred: [-0.5, 0.5).
+#[cfg(test)]
 fn halton(mut i: u32, base: u32) -> f32 {
 	let (mut f, mut r) = (1.0f32, 0.0f32);
 	while i > 0 {

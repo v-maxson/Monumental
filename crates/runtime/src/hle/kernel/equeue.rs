@@ -9,11 +9,8 @@ use std::time::{Duration, Instant};
 
 const EQ_MAGIC: u64 = 0x4242_4551_5545_0001;
 
-pub const EVFILT_TIMER: i16 = -7;
 pub const EVFILT_USER: i16 = -11;
-pub const EVFILT_DISPLAY: i16 = -13;
 pub const EVFILT_GRAPHICS: i16 = -14;
-pub const EVFILT_HRTIMER: i16 = -15;
 
 pub const EV_CLEAR: u16 = 0x20;
 
@@ -92,19 +89,7 @@ impl Equeue {
 		}
 		any
 	}
-	pub fn has(&self, ident: u64, filter: i16) -> bool {
-		self.events
-			.lock()
-			.iter()
-			.any(|x| x.ev.ident == ident && x.ev.filter == filter)
-	}
 	fn wait(&self, out: &mut [Kevent], deadline: Option<Instant>) -> usize {
-		let _c = crate::hle::waitcensus::scope(
-			|| format!("equeue '{}'", self.name),
-			deadline.map_or(0, |d| {
-				d.saturating_duration_since(Instant::now()).as_micros() as u64
-			}),
-		);
 		let mut e = self.events.lock();
 		let mut _w = None;
 		loop {

@@ -46,25 +46,6 @@ pub fn set_compute_worker(id: u32) {
 	set_compute(id);
 }
 
-/// The physical cores of processor group 0 (`core_groups`, once).
-fn cores() -> &'static [u64] {
-	static C: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
-	C.get_or_init(core_groups)
-}
-
-/// The index of the physical core holding logical CPU `cpu` (the CPU
-/// itself when the cores are unknown).
-pub fn core_of(cpu: usize) -> usize {
-	cores().iter()
-		.position(|&m| cpu < 64 && m >> cpu & 1 != 0)
-		.unwrap_or(cpu)
-}
-
-/// The logical CPUs of physical core `core` (0 when unknown).
-pub fn core_mask(core: usize) -> u64 {
-	cores().get(core).copied().unwrap_or(0)
-}
-
 /// The calling thread's role: 0 the graphics queue's command processor, 1
 /// one of its parallel workers (or any other thread), 2 queue 0x50's
 /// command processor or workers, 3 another compute queue's (`fe2::take_run`:
@@ -223,58 +204,6 @@ fn guest_from(front: u64, process: u64) -> u64 {
 	} else {
 		rest
 	}
-}
-
-/// The CPU masks of the physical cores in processor group 0
-/// (SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX records of RelationProcessorCore:
-/// PROCESSOR_RELATIONSHIP from 8, GroupMask[0].Mask at 32, .Group at 40).
-fn core_groups() -> Vec<u64> {
-	use windows_sys::Win32::System::SystemInformation::{
-		GetLogicalProcessorInformationEx, RelationProcessorCore,
-	};
-	let mut len = 0u32;
-	unsafe {
-		GetLogicalProcessorInformationEx(
-			RelationProcessorCore,
-			std::ptr::null_mut(),
-			&mut len,
-		)
-	};
-	if len == 0 {
-		return Vec::new();
-	}
-	let mut buf = vec![0u64; (len as usize).div_ceil(8)];
-	if unsafe {
-		GetLogicalProcessorInformationEx(
-			RelationProcessorCore,
-			buf.as_mut_ptr() as *mut _,
-			&mut len,
-		)
-	} == 0
-	{
-		return Vec::new();
-	}
-	let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, len as usize) };
-	let u32_at =
-		|o: usize| u32::from_le_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]]);
-	let mut out = Vec::new();
-	let mut off = 0usize;
-	while off + 8 <= bytes.len() {
-		let (rel, size) = (u32_at(off), u32_at(off + 4) as usize);
-		if size < 8 || off + size > bytes.len() {
-			break;
-		}
-		if rel == RelationProcessorCore as u32 && size >= 42 {
-			let mask =
-				u64::from_le_bytes(bytes[off + 32..off + 40].try_into().unwrap());
-			let group = u16::from_le_bytes([bytes[off + 40], bytes[off + 41]]);
-			if group == 0 && mask != 0 {
-				out.push(mask);
-			}
-		}
-		off += size;
-	}
-	out
 }
 
 /// The process's affinity mask (processor group 0).

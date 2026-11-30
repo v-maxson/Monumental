@@ -192,7 +192,6 @@ pub struct Run {
 	pub cp_writes: std::sync::Arc<[(u64, u64, u64)]>,
 	/// The graphics queue's handshake census: the run's segment
 	/// (`gpu::hscensus`; 0: not counted).
-	pub hs_seg: u64,
 	/// Planned inside a stretch recorded past a label wait (`tune held_runs`): its workers
 	/// record each chunk held (`Exec::held_chunk_begin`) and post it as recorded without
 	/// waiting for a turn, its batches left in their executors until the stretch settles
@@ -239,7 +238,6 @@ impl Run {
 			id: RUN_IDS.fetch_add(1, Ordering::Relaxed),
 			passed_waits: std::sync::Arc::from(Vec::new()),
 			cp_writes: std::sync::Arc::from(Vec::new()),
-			hs_seg: 0,
 			held: false,
 			part_base: 0,
 			held_writes: Arc::new(super::ranges::Ranges::new()),
@@ -709,7 +707,6 @@ fn take_chunks(w: &Worker, run: &Run, name: &str, k: usize, census: bool) {
 		}
 		let mut cp = w.cp.lock();
 		cp.set_chunk_state(&state);
-		cp.set_hs_seg(run.hs_seg);
 		cp.chunk_waits = run.passed_waits.clone();
 		cp.set_run_writes(
 			run.cp_writes
@@ -806,7 +803,7 @@ fn commit(
 			worker: 0,
 		}
 	} else {
-		let writes = if super::runprobe::on() || super::tune::past_runs() {
+		let writes = if super::tune::past_runs() {
 			cp.worker_writes()
 		} else {
 			Default::default()
@@ -1108,8 +1105,7 @@ pub fn status() -> String {
 		lens_c.join(", "),
 		ends_c.join(", "),
 		super::cp::run_passed_line()
-	) + &super::hscensus::line()
-		+ &idle_line()
+	) + &idle_line()
 		+ &{
 			let (lo, hi) = (
 				MIN_LOW.load(Ordering::Relaxed),

@@ -418,11 +418,6 @@ impl Typed {
 	}
 }
 
-/// The field `hash` of a struct.
-pub fn struct_field(f: &mut [(u32, Node)], hash: u32) -> Option<&mut Node> {
-	f.iter_mut().find(|(k, _)| *k == hash).map(|(_, v)| v)
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;

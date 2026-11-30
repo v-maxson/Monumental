@@ -14,7 +14,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub struct Ctx {
-	pub entry: ash::Entry,
+	/// Never read, but owns the loaded Vulkan library: dropping it unloads `vulkan-1.dll`.
+	_entry: ash::Entry,
 	pub instance: ash::Instance,
 	pub pdev: vk::PhysicalDevice,
 	pub device: ash::Device,
@@ -60,7 +61,6 @@ pub struct Ctx {
 	/// VK_EXT_memory_budget enabled (`heap_report`).
 	pub memory_budget: bool,
 	/// The device's default subgroup size (32 on NVIDIA; AMD 64, Intel 8-32).
-	pub subgroup_size: u32,
 	/// Stages given 32-lane subgroups (`VkPipelineShaderStageRequiredSubgroupSizeCreateInfo`):
 	/// the translation's cross-lane code is written for subgroups of 32 (`subgroup32`).
 	pub subgroup32: vk::ShaderStageFlags,
@@ -1587,7 +1587,7 @@ fn init_inner() -> Result<(), String> {
 			compute,
 			g_progress,
 			g_count: AtomicU64::new(0),
-			entry,
+			_entry: entry,
 			instance,
 			pdev,
 			device,
@@ -1603,7 +1603,6 @@ fn init_inner() -> Result<(), String> {
 			bary_gs,
 			partitioned,
 			memory_budget,
-			subgroup_size,
 			subgroup32,
 		};
 		crate::info!(
@@ -1758,7 +1757,7 @@ impl Ctx {
 					.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)
 			})
 			.max_by_key(|&i| props.memory_heaps[i].size)?;
-		drop(p2);
+
 		Some((
 			budget.heap_usage[i].saturating_sub(sim_system_bytes()),
 			budget.heap_budget[i]
@@ -1788,7 +1787,7 @@ impl Ctx {
 					.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)
 			})
 			.max_by_key(|&i| props.memory_heaps[i].size)?;
-		drop(p2);
+
 		Some((
 			budget.heap_usage[i],
 			budget.heap_budget[i].min(sim_host_limit().unwrap_or(u64::MAX)),
@@ -1824,7 +1823,7 @@ impl Ctx {
 			self.instance
 				.get_physical_device_memory_properties2(self.pdev, &mut p2)
 		};
-		drop(p2);
+
 		let fails = budget.heap_usage[heap]
 			.saturating_sub(sim_system_bytes())
 			.saturating_add(size)
@@ -2654,7 +2653,7 @@ impl Ctx {
 			self.instance
 				.get_physical_device_memory_properties2(self.pdev, &mut p2)
 		};
-		drop(p2);
+
 		let need = budget.heap_usage[heap].saturating_add(size);
 		let fails = need > limit;
 		if fails {
@@ -2730,7 +2729,7 @@ impl Ctx {
 				self.instance
 					.get_physical_device_memory_properties2(self.pdev, &mut p2)
 			};
-			drop(p2);
+
 			let heap_budget =
 				budget.heap_budget[heap].min(sim_host_limit().unwrap_or(u64::MAX));
 			let spare = SYSTEM_SPARE.max(heap_budget / 8);
@@ -3237,7 +3236,7 @@ impl Ctx {
 			self.instance
 				.get_physical_device_memory_properties2(self.pdev, &mut p2)
 		};
-		drop(p2);
+
 		Some(budget.heap_budget[heap].saturating_sub(budget.heap_usage[heap]))
 	}
 

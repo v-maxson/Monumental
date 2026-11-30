@@ -192,8 +192,3 @@ pub fn for_flip(flips: u64) -> Option<Jitter> {
 	}
 	Some(j)
 }
-
-/// Views jittered so far (diagnosis).
-pub fn calls() -> u64 {
-	CALLS.load(Ordering::Relaxed)
-}

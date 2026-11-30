@@ -50,15 +50,12 @@ pub mod op {
 	pub const INDIRECT_BUFFER: u32 = 0x3F;
 	pub const COPY_DATA: u32 = 0x40;
 	pub const PFP_SYNC_ME: u32 = 0x42;
-	pub const COND_WRITE: u32 = 0x45;
 	pub const EVENT_WRITE: u32 = 0x46;
 	pub const RELEASE_MEM: u32 = 0x49;
 	pub const DMA_DATA: u32 = 0x50;
 	pub const ACQUIRE_MEM: u32 = 0x58;
 	pub const REWIND: u32 = 0x59;
 	pub const LOAD_UCONFIG_REG: u32 = 0x5E;
-	pub const LOAD_SH_REG: u32 = 0x5F;
-	pub const LOAD_CONTEXT_REG: u32 = 0x61;
 	pub const LOAD_SH_REG_INDEX: u32 = 0x63;
 	pub const SET_CONFIG_REG: u32 = 0x68;
 	pub const SET_CONTEXT_REG: u32 = 0x69;

@@ -92,11 +92,6 @@ pub fn note_program(addr: u64) {
 		.insert(addr);
 }
 
-/// Whether compute program `addr` has a pipeline (made or found present).
-pub fn has_pipeline(addr: u64) -> bool {
-	KNOWN.lock().as_ref().is_some_and(|k| k.contains(&addr))
-}
-
 /// Most compute programs one scan hands over (16 lost the gain: a level's
 /// first frames meet hundreds of programs; of those compiled ahead with 64,
 /// 93% were used, run 20261016-214851).

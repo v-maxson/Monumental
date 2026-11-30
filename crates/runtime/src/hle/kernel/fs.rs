@@ -17,8 +17,6 @@ use std::os::windows::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub const O_WRONLY: i32 = 0x1;
-pub const O_RDWR: i32 = 0x2;
 pub const O_ACCMODE: i32 = 0x3;
 pub const O_APPEND: i32 = 0x8;
 pub const O_CREAT: i32 = 0x200;

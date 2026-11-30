@@ -486,7 +486,7 @@ unsafe fn decode(
 	}
 	loop {
 		let mut pcm_f: Vec<f32> = Vec::new();
-		let mut channels = 0usize;
+		let channels;
 
 		let used: usize = match &mut inst.decoder {
 			Decoder::At9 { handle, info } => {

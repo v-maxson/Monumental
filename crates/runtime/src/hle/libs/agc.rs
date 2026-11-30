@@ -18,8 +18,6 @@ use parking_lot::Mutex;
 /// AGC CommandBuffer (title-owned): {bottom, top, cursor_up, cursor_down,
 /// grow_callback, user_data, reserved_dw}.
 pub mod cb {
-	pub const BOTTOM: u64 = 0x00;
-	pub const TOP: u64 = 0x08;
 	pub const CURSOR_UP: u64 = 0x10;
 	pub const CURSOR_DOWN: u64 = 0x18;
 	pub const CALLBACK: u64 = 0x20;
@@ -87,17 +85,6 @@ pub const fn pm4_hdr(opcode: u32, count: u32, compute: bool) -> u32 {
 
 // ---------------------------------------------------------------------------
 // Register defaults
-
-/// ShaderRegister offset convention: dword index within the register's
-/// space (context 0x28000, SH 0xB000, uconfig 0x30000).
-pub fn reg_index(addr: u32) -> u32 {
-	match addr {
-		0x28000..=0x2FFFF => (addr - 0x28000) / 4,
-		0xB000..=0xBFFF => (addr - 0xB000) / 4,
-		0x30000..=0x3FFFF => (addr - 0x30000) / 4,
-		_ => addr / 4,
-	}
-}
 
 /// Builds a RegisterDefaults structure in guest memory mirroring the system
 /// library's shape: {tbl0..tbl3: ShaderRegister**, u32 counts[4],
@@ -271,7 +258,6 @@ pub mod shader {
 	pub const OUTPUT_SEMANTICS: u64 = 0x38;
 	pub const SHADER_SIZE: u64 = 0x44;
 	pub const TYPE: u64 = 0x5A;
-	pub const NUM_CX: u64 = 0x5B;
 	pub const NUM_SH: u64 = 0x5C;
 	/// ShaderUserData: {direct_resource_offset*, sharp_resource_offset*[4], ...}.
 	pub const UD_DIRECT: u64 = 0x00;

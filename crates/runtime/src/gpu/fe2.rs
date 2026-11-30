@@ -2768,9 +2768,6 @@ fn take_run(
 			}
 		}
 	}
-	if super::fe2census::on() {
-		super::fe2census::note_take(ta, tb, written, CALLER.with(|c| c.get()));
-	}
 	if r.is_none() {
 		STATS[S_TAKE_FAILED].fetch_add(1, Ordering::Relaxed);
 		invalidate(ta, tb - ta);
@@ -6621,11 +6618,10 @@ fn ballast() -> Option<&'static Ballast> {
 		let r = (|| -> Result<Ballast, String> {
 			let c = ctx();
 			let d = &c.device;
-			let (buf, mem) = c.device_buffer(
+			let (buf, _mem) = c.device_buffer(
 				4 * rdna::kernels::LATENCY_LOCAL_SIZE as u64,
 				vk::BufferUsageFlags::STORAGE_BUFFER,
 			)?;
-			std::mem::forget(mem);
 			unsafe {
 				let binding = [vk::DescriptorSetLayoutBinding::default()
 					.binding(0)

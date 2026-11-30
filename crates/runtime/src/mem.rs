@@ -1034,14 +1034,6 @@ pub fn host_readable(a: u64, len: u64) -> bool {
 	true
 }
 
-/// The mapped, readable mapping containing `a` as [start, end), if any.
-pub fn mapped_span(a: u64) -> Option<(u64, u64)> {
-	let st = MEM.lock();
-	st.find(a)
-		.filter(|v| v.kind != VmaKind::Reserved && v.prot != 0)
-		.map(|v| (v.start, v.end()))
-}
-
 pub static MEM: Mutex<MemState> = Mutex::new(MemState {
 	vmas: BTreeMap::new(),
 	dmem: BTreeMap::new(),
@@ -3230,10 +3222,9 @@ pub fn kernel_io<T>(
 				if into_guest {
 					crate::gpu::resident::disarm_for_host(base, len);
 				}
-				// Pages armed through the host (`hosted`; reads from
-				// no-access pages fail too); front end 4's held pages
-				// released first.
-				crate::hostcensus::release(base, len);
+				// Pages armed through the host (`hosted`; reads from no-access
+				// pages fail too); front end 4's
+				// held pages released first.
 				crate::gpu::fe2::c4_release_sync(base, len, false);
 				crate::hosted::disarm(base, len);
 				std::thread::sleep(std::time::Duration::from_millis(
@@ -4060,27 +4051,6 @@ impl MemState {
 		Ok(addr)
 	}
 
-	/// Maximal run of adjacent committed direct/flexible mappings containing
-	/// `addr`: [start, end).
-	pub fn committed_span(&self, addr: u64) -> Option<(u64, u64)> {
-		let usable = |v: &Vma| matches!(v.kind, VmaKind::Direct | VmaKind::Flexible);
-		let v = self.find(addr).filter(|v| usable(v))?;
-		let (mut start, mut end) = (v.start, v.end());
-		while let Some(p) = self
-			.vmas
-			.range(..start)
-			.next_back()
-			.map(|(_, p)| p)
-			.filter(|p| p.end() == start && usable(p))
-		{
-			start = p.start;
-		}
-		while let Some(n) = self.vmas.get(&end).filter(|n| usable(n)) {
-			end = n.end();
-		}
-		Some((start, end))
-	}
-
 	pub fn protect(&mut self, start: u64, end: u64, prot: u32) -> Result<(), MemError> {
 		trace_map("protect", start, end, format_args!("prot {prot:#x}"));
 		if prot & 7 == 0 {
@@ -4185,10 +4155,6 @@ impl MemState {
 		if phys_carry() {
 			drop_parked(start, end);
 		}
-	}
-
-	pub fn dmem_used(&self) -> u64 {
-		self.dmem.values().map(|b| b.size).sum()
 	}
 
 	/// Largest free direct-memory block within [start, end).

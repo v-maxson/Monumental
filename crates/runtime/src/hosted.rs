@@ -721,7 +721,6 @@ pub fn forget(base: u64, len: u64) {
 		base.saturating_add(len).next_multiple_of(PAGE),
 	);
 	disarm_bits(s, lo, hi.min(crate::mem::GUEST_END), Clear::Dropped);
-	crate::hostcensus::forget(base, len);
 }
 
 /// Holds guest [base, base+len) (whole pages; the caller has checked under
@@ -800,11 +799,6 @@ static HOLD_LATE: AtomicU64 = AtomicU64::new(0);
 /// Whether guest page `a` is held now.
 pub fn held(a: u64) -> bool {
 	shared().is_some_and(|s| is_held(s, a))
-}
-
-/// Pages held now (0 when not hosted).
-pub fn held_pages() -> u64 {
-	HELD_PAGES.load(Ordering::Relaxed)
 }
 
 /// A request the host posted: an access to a held page, its thread
@@ -1109,7 +1103,7 @@ pub fn status() -> String {
 		)
 	};
 	format!(
-		"    hosted: {} faults on armed pages answered by the host ({:.1} us each there; {} more pages made read-write with their words), {} retried (raced an answered one), {} retried inside a view split, {} exceptions passed on{which}, {} leaves of the armed-page map, ring overflows {}, disarms that failed {}{held}; debug events: {}\n{}",
+		"    hosted: {} faults on armed pages answered by the host ({:.1} us each there; {} more pages made read-write with their words), {} retried (raced an answered one), {} retried inside a view split, {} exceptions passed on{which}, {} leaves of the armed-page map, ring overflows {}, disarms that failed {}{held}; debug events: {}\n",
 		f,
 		s.host_ns.load(Ordering::Relaxed) as f64 / 1000.0 / f.max(1) as f64,
 		s.word_pages.load(Ordering::Relaxed),
@@ -1120,7 +1114,6 @@ pub fn status() -> String {
 		s.overflow.load(Ordering::Relaxed),
 		DISARM_FAILED.load(Ordering::Relaxed),
 		events.join(", "),
-		crate::hostcensus::status()
 	)
 }
 

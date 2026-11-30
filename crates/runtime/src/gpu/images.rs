@@ -11665,18 +11665,6 @@ impl Images {
 		n
 	}
 
-	/// Whether a T# resolves to an image the GPU owns (written by GPU work;
-	/// never re-uploaded from guest memory).
-	pub fn gpu_owned(&self, t: &Tsharp) -> bool {
-		let Some(key) = Self::key_of(t) else {
-			return false;
-		};
-		match self.map.get(&key) {
-			Some(i) => i.gpu_written,
-			None => self.alias(&key, true).is_some(),
-		}
-	}
-
 	/// The cached image a T# resolves to (mip 0, layer 0): raw texels in its
 	/// Vulkan format, width, height and bytes per texel (diagnostics).
 	pub fn snapshot_raw(&mut self, t: &Tsharp) -> Result<(Vec<u8>, u32, u32, u32), String> {
@@ -12344,10 +12332,6 @@ impl Images {
 			m.samplers.insert(key, v);
 		});
 		Ok(v)
-	}
-
-	pub fn count(&self) -> usize {
-		self.map.len()
 	}
 
 	/// One status line (hang reports).

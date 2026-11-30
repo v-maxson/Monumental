@@ -335,15 +335,6 @@ pub fn target(w: u32, h: u32) -> Result<super::upscale::Tex, String> {
 	})
 }
 
-/// The upscaler's output image when it is the current one at `w`x`h` (made by `target`).
-pub fn current_view(w: u32, h: u32) -> Option<vk::ImageView> {
-	MERGE.lock().as_ref().and_then(|m| {
-		m.target.as_ref()
-			.filter(|t| (t.w, t.h) == (w, h))
-			.map(|t| t.view)
-	})
-}
-
 /// The output image's first use in a frame: GENERAL layout from UNDEFINED (its contents are the
 /// upscaler's each frame).
 pub fn begin(cb: vk::CommandBuffer, image: vk::Image) {

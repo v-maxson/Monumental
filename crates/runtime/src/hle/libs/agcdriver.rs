@@ -49,15 +49,6 @@ pub fn raise_eop(ctx: u32) {
 	}
 }
 
-/// Name of the registered resource containing `addr`, if any (diagnostics).
-pub fn resource_at(addr: u64) -> Option<Resource> {
-	RESOURCES
-		.lock()
-		.values()
-		.find(|r| addr >= r.addr && addr < r.addr + r.size.max(1))
-		.cloned()
-}
-
 sysv! {
     fn sceAgcDriverGetResourceRegistrationMaxNameLength() -> u32 { MAX_NAME }
     fn sceAgcDriverQueryResourceRegistrationUserMemoryRequirements(size: *mut u64) -> i32 {

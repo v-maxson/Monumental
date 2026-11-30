@@ -1262,15 +1262,5 @@ pub fn register(r: &mut Registry) {
 	);
 }
 
-/// Unused-but-kept guard: the stats are reported by the main loop.
-pub fn stats_line() -> String {
-	format!(
-		"apr: {} submissions, {} reads, {:.1} MiB",
-		STATS[0].load(Ordering::Relaxed),
-		STATS[1].load(Ordering::Relaxed),
-		STATS[2].load(Ordering::Relaxed) as f64 / (1 << 20) as f64
-	)
-}
-
 #[allow(dead_code)]
 fn _assert_send(_: OnceLock<()>) {}

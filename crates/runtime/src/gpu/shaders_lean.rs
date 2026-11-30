@@ -390,11 +390,7 @@ pub(super) fn prepare(
 	user_base: u16,
 	tkey: u64,
 ) -> Option<Result<Prepared, String>> {
-	if tkey == 0
-		|| super::fmt_census_on()
-		|| super::super::slotcensus::on()
-		|| super::armed_census_on()
-	{
+	if tkey == 0 || super::fmt_census_on() || super::armed_census_on() {
 		STATS[4].fetch_add(1, Ordering::Relaxed);
 		return None;
 	}

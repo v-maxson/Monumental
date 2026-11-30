@@ -225,6 +225,7 @@ impl Entity {
 		}
 	}
 
+	#[cfg(test)]
 	pub fn count(&self) -> usize {
 		1 + self.kids.iter().map(Entity::count).sum::<usize>()
 	}

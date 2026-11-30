@@ -4570,9 +4570,6 @@ fn import_once(base: u64, size: u64, window: u64) -> Option<Option<(vk::Buffer, 
 	let tw = std::time::Instant::now();
 	// Front end 2 arms none of its pages until it is listed (young then).
 	let _hold = super::fe2::hold(start, end - start);
-	// Pages armed through the host likewise (`hostcensus`, `precache`'s
-	// write tracking by protection).
-	crate::hostcensus::release(start, end - start);
 	// (Front end 4's held pages: the driver cannot pin a no-access page.)
 	super::fe2::c4_release_sync(start, end - start, false);
 	crate::hosted::disarm_if_armed(start, end - start);
@@ -12384,9 +12381,6 @@ fn completion_thread() {
 				RELEASED_CV.wait_for(&mut g, std::time::Duration::from_millis(100));
 			}
 		}
-		// `tune host_census`: its written windows are armed before its CP
-		// effects release anyone who reads them.
-		crate::hostcensus::completed(b.seq);
 		// Label writes the GPU performed within the batch (before its CP
 		// effects, which come after its work).
 		for &(a, v, n) in &b.gpu_labels {
@@ -13159,7 +13153,6 @@ fn fill_labels() -> bool {
 /// its query, and the batch's command count and operation counts then.
 #[derive(Clone, Copy)]
 struct SegMark {
-	query: u32,
 	cmds: u32,
 	ops: [u64; OPS],
 	/// Where the barrier was recorded.
@@ -14912,12 +14905,8 @@ thread_local! {
 fn sync_hooks_on() -> bool {
 	static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	*ON.get_or_init(|| {
-		super::hscensus::on()
-			|| !read_census_rules().is_empty()
+		!read_census_rules().is_empty()
 			|| super::fe2::wb_buckets()
-			|| super::runprobe::on()
-			|| super::xwait::on()
-			|| super::smalltrack::on()
 			|| std::env::var("DS_TRACE_SYNC")
 				.ok()
 				.is_some_and(|v| !v.is_empty() && v != "0")
@@ -15962,7 +15951,6 @@ pub fn profile_flips() -> u64 {
 /// Clears the dispatch timings (`profile reset` control command).
 pub fn reset_shader_profile() {
 	draw::reset_draw_stats();
-	super::drawcensus::reset();
 	super::cp::reset_draw_state();
 	if let Some(m) = SHADER_TIME.lock().as_mut() {
 		m.clear();
@@ -16636,7 +16624,6 @@ pub struct Exec {
 	pub(super) run_writes: Vec<(u64, u64)>,
 	/// The graphics queue's handshake census (`gpu::hscensus`): the segment
 	/// the commands this executor records belong to (0: not counted).
-	pub(super) hs_seg: u64,
 	/// What the batch being recorded wrote by GPU-performed CP writes and
 	/// the title's GPU timestamps (`only_effect_writes`).
 	effect_writes: super::ranges::Ranges,
@@ -16952,9 +16939,6 @@ impl JoinLay {
 			addr_bound: addr & !desc,
 			desc_bound: desc,
 			lean: found.tr.spec.gpu_res == 0
-				&& !super::slotcensus::on()
-				&& !super::census::on()
-				&& !super::smalltrack::on()
 				&& trace_binds().0 == 0
 				&& trace_place().0 == 0
 				&& !super::resident::mirror_mode(),
@@ -18740,7 +18724,6 @@ impl Exec {
 				out_sub: None,
 				up_consts: None,
 				run_writes: Vec::new(),
-				hs_seg: 0,
 				effect_writes: Default::default(),
 				batch_lists: false,
 				held: false,
@@ -19438,9 +19421,6 @@ impl Exec {
 		if !self.recording {
 			return;
 		}
-		if super::runprobe::on() && self.name == "gpu-gfx" {
-			super::runprobe::stop(why);
-		}
 		if super::shutting_down() {
 			self.discard();
 			return;
@@ -19902,7 +19882,6 @@ impl Exec {
 		note_track_writes(seq, writes.iter());
 		drop(note_gate);
 		journal_note(&writes, &self.name);
-		crate::hostcensus::gpu_wrote(seq, &writes);
 		if !super::resident::mirror_mode() {
 			super::resident::gpu_wrote(&writes);
 		}
@@ -21107,10 +21086,7 @@ impl Exec {
 		written: bool,
 	) -> Option<(vk::Buffer, u64, u64)> {
 		if !super::fe2::callers_on() {
-			if super::fe2census::on()
-				|| super::fe2::quiet_census_on()
-				|| super::fe2::up_census_on()
-			{
+			if super::fe2::quiet_census_on() || super::fe2::up_census_on() {
 				super::fe2::set_caller(&self.name);
 			}
 			return self.fe2_place_inner(base, size, written);
@@ -21879,13 +21855,6 @@ impl Exec {
 			self.submit_after,
 			self.last_seq
 		)
-	}
-
-	/// Front end 2's write-back, recorded now (outside a render pass): the
-	/// dwords GPU work marked go from the mirror to guest memory. Whether
-	/// it was recorded (with its barriers).
-	fn fe2_scatter(&mut self) -> bool {
-		self.fe2_scatter_at(0)
 	}
 
 	/// `fe2_scatter` at site `site` (`tune wb_probe_site`; 1 a close, 2
@@ -22926,12 +22895,6 @@ impl Exec {
 				true,
 			);
 		}
-		if super::census::on() {
-			super::census::note(base, len, super::census::FILL);
-		}
-		if super::smalltrack::on() {
-			super::smalltrack::cp_write(base, len, true);
-		}
 		let Some((buffer, start, _)) = span(base, len) else {
 			return Ok(false);
 		};
@@ -23863,12 +23826,6 @@ impl Exec {
 			self.stop(why);
 			return;
 		}
-		if super::frameprobe::on() && self.name == "gpu-gfx" {
-			super::frameprobe::flushed(self.flush_why);
-		}
-		if super::runprobe::on() && self.name == "gpu-gfx" {
-			super::runprobe::stop("flush");
-		}
 		let t0 = profiling().then(std::time::Instant::now);
 		self.submit_for("sync");
 		let tw = super::timeline::wait_start();
@@ -24005,9 +23962,6 @@ impl Exec {
 			drop(f);
 			self.stop("CP effect");
 			return None;
-		}
-		if super::runprobe::on() && self.name == "gpu-gfx" {
-			super::runprobe::stop("CP effect");
 		}
 		if self.deferred {
 			crate::error!(
@@ -24454,20 +24408,8 @@ impl Exec {
 				return true;
 			}
 		}
-		if self.hs_seg != 0 && super::hscensus::on() {
-			super::hscensus::reads(reads, self.hs_seg, why, self.sync_readers[0]);
-		}
 		note_read_census(reads, why);
 		super::fe2::note_wb_reads(reads);
-		if super::runprobe::on() && self.name == "gpu-gfx" {
-			super::runprobe::reads(reads);
-		}
-		if super::xwait::on() {
-			super::xwait::note_reads(&self.name, reads, why);
-		}
-		if super::smalltrack::on() {
-			super::smalltrack::cpu_read(reads, why, &self.name);
-		}
 		// DS_TRACE_SYNC=1: the first 400 waits, with the read that collided
 		// and the batch writing it; DS_TRACE_SYNC=<text>: only on queues
 		// whose name contains it (e.g. acb0x50).
@@ -24975,9 +24917,6 @@ impl Exec {
 			self.note_open_write(a, n);
 		}
 		self.pending.insert(a, n);
-		if self.hs_seg != 0 && super::hscensus::on() {
-			super::hscensus::wrote(a, n, self.hs_seg, self.noting);
-		}
 		self.note_since(a, n);
 		self.own_gen += 1;
 		self.clean_evict(std::iter::once((a, n)));
@@ -25044,12 +24983,6 @@ impl Exec {
 			|| super::homes::overlaps(a, bytes)
 		{
 			return false;
-		}
-		if super::census::on() {
-			super::census::note(a, bytes, super::census::CP_WRITE);
-		}
-		if super::smalltrack::on() {
-			super::smalltrack::cp_write(a, bytes, false);
 		}
 		// (Front end 4: a CP write's target is never held; our command
 		// processors poll it.)
@@ -25596,11 +25529,6 @@ impl Exec {
 		if merge.is_some() && super::precache::enabled() {
 			self.share_shadows(&flush);
 		}
-		if super::smalltrack::on() {
-			for sh in &flush {
-				super::smalltrack::merged(sh.guest, sh.range, &self.name);
-			}
-		}
 		if profiling() {
 			let mut g = MERGE_BY.lock();
 			let m = g.get_or_insert_with(HashMap::new);
@@ -25891,7 +25819,6 @@ impl Exec {
 					)
 				};
 				self.segs.push(SegMark {
-					query,
 					cmds: self.batch_shaders.len() as u32,
 					ops: self.ops,
 					site: std::panic::Location::caller(),
@@ -26264,11 +26191,6 @@ impl Exec {
 	/// A parallel worker's executor (`par_worker`).
 	pub fn set_par_worker(&mut self) {
 		self.par_worker = true;
-	}
-
-	/// A deferred executor (`gpu::par` workers record with one).
-	pub fn is_deferred(&self) -> bool {
-		self.deferred
 	}
 
 	/// The graphics command processor goes on past a parallel run before
@@ -27138,7 +27060,6 @@ impl Exec {
 			note_track_writes(seq, b.writes.iter());
 			drop(note_gate);
 			journal_note(&b.writes, &self.name);
-			crate::hostcensus::gpu_wrote(seq, &b.writes);
 			if !super::resident::mirror_mode() {
 				super::resident::gpu_wrote(&b.writes);
 			}
@@ -27444,21 +27365,6 @@ impl Exec {
 								sized_by,
 							);
 						}
-						if super::slotcensus::on() && size > 0 {
-							super::slotcensus::note(
-								if self.compute_cp {
-									2
-								} else if self.deferred {
-									1
-								} else {
-									0
-								},
-								p.addr,
-								i as u32,
-								base,
-								size,
-							);
-						}
 						BindClock::mark(&mut clk, 0);
 						if size > 0 && !found.tr.plan.resources[i].written {
 							bound.reads.push((base, size));
@@ -27482,24 +27388,6 @@ impl Exec {
 						let read_only = size > 0
 							&& !found.tr.plan.resources[i].written
 							&& sized;
-						if size > 0 && super::census::on() {
-							use super::census::{
-								RO, RO_UNSIZED, WRITTEN,
-							};
-							super::census::note(
-								base,
-								size,
-								if found.tr.plan.resources[i]
-									.written
-								{
-									WRITTEN
-								} else if sized {
-									RO
-								} else {
-									RO_UNSIZED
-								},
-							);
-						}
 						// The residency mirror (read-only bindings,
 						// `gpu::resident`), or
 						// a video-memory home holding the range (see
@@ -28016,12 +27904,6 @@ impl Exec {
 											});
 									journal_write(base, size, &self.name, p.addr, i as u32, if from_mirror.is_some() { "mirrored" } else { "home" }, marks && from_mirror.is_some());
 								}
-								if super::xwait::on() {
-									super::xwait::note_write(
-										&self.name, base,
-										size,
-									);
-								}
 								if matches!(
 									*res_i,
 									Resolved::Buffer(_)
@@ -28116,10 +27998,6 @@ impl Exec {
 										if write_journal_on(
 										) {
 											journal_write(base, size, &self.name, p.addr, i as u32, "host", false);
-										}
-										if super::xwait::on(
-										) {
-											super::xwait::note_write(&self.name, base, size);
 										}
 										if matches!(*res_i, Resolved::Buffer(_)) {
                                             bound.sized_writes.push((base, size));
@@ -28265,24 +28143,6 @@ impl Exec {
 							matches!(*res_i, Resolved::Global(_, None)),
 							placement,
 						);
-						if super::smalltrack::on() {
-							let k = PLACEMENTS
-								.iter()
-								.position(|&x| x == placement)
-								.unwrap_or(7);
-							super::smalltrack::bound(
-								base,
-								size,
-								found.tr.plan.resources[i].written,
-								k,
-								&self.name,
-								p.addr,
-								matches!(
-									*res_i,
-									Resolved::Global(_, None)
-								),
-							);
-						}
 						// DS_TRACE_PLACE=<hex shader>: its bindings'
 						// placements, the
 						// first 64 from flip DS_TRACE_PLACE_FROM on
@@ -30580,14 +30440,6 @@ impl Exec {
 			p = shaders::with_lod_stats(|| shaders::prepare_compute(cp, wave64))?;
 			super::lodstats::bound(&p.resources);
 		}
-		if super::drawcensus::on() {
-			super::drawcensus::observe_cs(
-				&self.name,
-				p.addr,
-				&p.tr.plan,
-				indirect.is_some(),
-			);
-		}
 		if matches!(super::tune::gpu_chains(), 1 | 2)
 			&& p.tr.spec.batched
 			&& indirect.is_none()
@@ -32319,8 +32171,6 @@ pub fn status() -> String {
         + &crate::mem::remap_status()
         + &crate::mem::prot_census()
         + &crate::hosted::status()
-        + &crate::placement::status()
-        + &crate::titlemem::status()
         + &crate::titlefix::status()
         + &crate::engine::status()
         + &super::cp::draw_state_line()
@@ -32328,7 +32178,6 @@ pub fn status() -> String {
         + &draw::delta_line()
         + &draw::prep_repeat_line()
         + &draw::batch_line()
-        + &super::xwait::status()
         + &super::resident::owned_line()
         + &mm_place_line()
         + &super::lodstats::status()
@@ -32420,7 +32269,6 @@ pub fn status() -> String {
         + &super::fe2::status()
         + &replay_census_line()
         + &cpw_census_line()
-        + &super::kco::status()
         + &import_sites_line()
         + &in_place_line()
         + &journal_line()

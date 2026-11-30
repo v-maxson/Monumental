@@ -3857,16 +3857,6 @@ impl Exec {
 			};
 		}
 		lap.mark(2);
-		// (`DS_ITEM_CENSUS=1`: the draw's content for the lookup in the frame before.)
-		if super::super::itemcensus::on() {
-			super::super::itemcensus::note(
-				pass_key(cp),
-				&vs,
-				ps.as_ref(),
-				a.index.map(|i| i.0),
-				a.count,
-			);
-		}
 		// (A GPU-resolved run's first draw: its steps apart, `DS_STEP_LAPS`.)
 		let gpu_open = batched && gpu_pair.is_some();
 		// Pairs not decided yet: learned from the draws the CPU resolves (also for the
@@ -3889,45 +3879,6 @@ impl Exec {
 				if run_census {
 					self.run_census_note(&vs, p, continues);
 				}
-			}
-		}
-		// Stage G4's census of draw runs (`DS_DRAW_CENSUS=1`): a sampled
-		// draw's per-item buffers checked for data GPU work wrote.
-		if super::super::drawcensus::on() {
-			let pair = (vs.addr, ps.as_ref().map_or(0, |p| p.addr));
-			let consecutive = self.draw_same
-				&& (self.batch_count, self.cmd_uses.get()) == self.last_draw_end;
-			let mut stages: Vec<(&std::sync::Arc<rdna::analysis::Plan>, &[u32])> =
-				vec![(&vs.tr.plan, &vs.user[..])];
-			if let Some(p) = &ps {
-				stages.push((&p.tr.plan, &p.user[..]));
-			}
-			if let Some(check) =
-				super::super::drawcensus::observe(pair, &stages, consecutive, false)
-			{
-				let mut hit = false;
-				for (st, idx) in
-					[Some(&vs), ps.as_ref()].into_iter().flatten().zip(check)
-				{
-					for i in idx {
-						if let Some(shaders::Resolved::Buffer(v)) =
-							st.resources.get(i)
-						{
-							let r = [(v.base, v.extent().max(4))];
-							hit |= super::super::homes::overlaps(
-								v.base,
-								v.extent().max(4),
-							) || self.overlaps_pending(&r)
-								|| super::INFLIGHT
-									.latest(&r)
-									.is_some()
-								|| super::CP_WRITES
-									.latest(&r)
-									.is_some();
-						}
-					}
-				}
-				super::super::drawcensus::checked(pair, hit);
 			}
 		}
 		// Measurement: what differs from the last draw of the same programs
@@ -5425,15 +5376,6 @@ impl Exec {
 			// across PCIe an instanced foliage draw took 4-8 ms, 0.2-0.3 ms
 			// from video memory), made by the GPU at the batch's start, else
 			// by the CPU now.
-			if super::super::census::on() {
-				if let Some((addr, size)) = a.index {
-					super::super::census::note(
-						addr,
-						a.count as u64 * size as u64,
-						super::super::census::INDEX,
-					);
-				}
-			}
 			let snap = index_home.as_ref().map(|h| (h.0, h.1, 0)).or_else(|| {
 				a.index.and_then(|(addr, size)| {
 					let bytes = a.count as u64 * size as u64;

@@ -281,7 +281,6 @@ pub struct Translated {
 	/// Cache key (program hash ^ specialization hash).
 	pub key: u64,
 	/// Buffer resources targeted by atomic instructions.
-	pub atomic_res: Vec<usize>,
 	/// The specialization it was made for (program address zero unless
 	/// DS_WAVEMASK keys translations by it): the per-thread lookup by a fast
 	/// hash compares it.
@@ -4724,7 +4723,7 @@ fn translate_kept(
 	for w in &out.warnings {
 		crate::warn!("{:?} shader {addr:#x}: {w}", spec.stage);
 	}
-	let t = Arc::new(translated(insts, out, plan, plan_key, spec_hash, key_spec));
+	let t = Arc::new(translated(out, plan, plan_key, spec_hash, key_spec));
 	TRANSLATIONS
 		.lock()
 		.get_or_insert_with(HashMap::new)
@@ -4732,32 +4731,18 @@ fn translate_kept(
 	Ok(t)
 }
 
-/// A translation's record: its output, plan, key and the resources its
-/// atomics use.
+/// A translation's record: its output, plan and key.
 fn translated(
-	insts: &[rdna::Inst],
 	out: Output,
 	plan: &Arc<Plan>,
 	plan_key: u64,
 	spec_hash: u64,
 	key_spec: Spec,
 ) -> Translated {
-	let mut atomic_res: Vec<usize> = insts
-		.iter()
-		.filter(|i| {
-			i.name().is_some_and(|n| {
-				n.starts_with("buffer_atomic_") || n.starts_with("global_atomic_")
-			})
-		})
-		.filter_map(|i| plan.inst_res.get(&i.pc).map(|r| r.0))
-		.collect();
-	atomic_res.sort_unstable();
-	atomic_res.dedup();
 	Translated {
 		out,
 		plan: Arc::clone(plan),
 		key: plan_key ^ spec_hash.rotate_left(1),
-		atomic_res,
 		spec: key_spec,
 	}
 }
@@ -4794,9 +4779,7 @@ pub(crate) fn translate_code_unkept(
 	};
 	let out = translate::translate(&insts, &plan, &key_spec)
 		.map_err(|e| format!("{:?} shader {code_hash:#x}: {e}", key_spec.stage))?;
-	Ok(translated(
-		&insts, out, &plan, plan_key, spec_hash, key_spec,
-	))
+	Ok(translated(out, &plan, plan_key, spec_hash, key_spec))
 }
 
 /// The code hash of the program at `addr` (as `prepare` keys it).
@@ -6364,9 +6347,6 @@ fn prepare(
 		rd.ptrs.len(),
 		resources.len(),
 	);
-	if super::slotcensus::on() {
-		super::slotcensus::note_reads(&rd.reads);
-	}
 	if armed_census_on() {
 		armed_census(spec.stage, &rd.reads, res_reads);
 	}

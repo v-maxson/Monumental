@@ -8,7 +8,6 @@
 pub mod iostat;
 pub mod kernel;
 pub mod libs;
-pub mod waitcensus;
 
 use parking_lot::RwLock;
 use std::collections::HashMap;

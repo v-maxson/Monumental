@@ -248,6 +248,7 @@ impl Layout3d {
 	}
 
 	/// Byte offset of element (x, y, z).
+	#[cfg(test)]
 	pub fn offset(&self, x: u32, y: u32, z: u32) -> u64 {
 		let pb = (self.pitch / self.block_w) as u64;
 		let blk = (y / self.block_h) as u64 * pb + (x / self.block_w) as u64;

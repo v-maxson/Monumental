@@ -598,7 +598,6 @@ impl Watch {
 					STATS[2].fetch_add(1, Relaxed);
 				}
 				if n >= 20 {
-					super::super::drawring::dump(tm);
 					let l = super::super::exec::worker_progs_line();
 					if !l.is_empty() {
 						crate::info!("{}", l.trim_end());
@@ -624,34 +623,6 @@ impl Watch {
 						tm
 					);
 				}
-			}
-		}
-	}
-
-	pub fn destroy(self) {
-		let c = super::ctx();
-		unsafe {
-			for (b, m, _) in self.bufs {
-				c.device.destroy_buffer(b, None);
-				c.device.unmap_memory(m);
-				c.device.free_memory(m, None);
-			}
-			c.device.destroy_image(self.image, None);
-			c.device.free_memory(self.memory, None);
-			for (i, m) in self.ring {
-				c.device.destroy_image(i, None);
-				c.device.free_memory(m, None);
-			}
-			if let Some((_, f)) = self.one_shot {
-				c.device.destroy_fence(f, None);
-			}
-			if let Some(p) = self.pool {
-				c.device.destroy_command_pool(p, None);
-			}
-			if let Some((b, m, _)) = self.ring_buf {
-				c.device.destroy_buffer(b, None);
-				c.device.unmap_memory(m);
-				c.device.free_memory(m, None);
 			}
 		}
 	}

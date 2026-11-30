@@ -10,13 +10,8 @@
 pub mod capture;
 pub mod cp;
 pub mod desc;
-pub mod drawring;
 pub mod emucheck;
-pub mod frameprobe;
 pub mod hitch;
-pub mod runprobe;
-pub mod slotcensus;
-pub mod smalltrack;
 /// Run-time switches for A/B measurements within one run (`tune <name>
 /// <value>`; slowly varying load from other GPU users cancels out), each
 /// seeded from its environment variable.
@@ -2639,22 +2634,6 @@ pub mod tune {
 		get(120)
 	}
 
-	/// Diagnostics, hosted runs (`hostcensus`): bit 1 arms shared copies
-	/// clean for 30 flips read-only, bit 2 GPU-written windows of up to 4 MiB
-	/// no-access once their batch completed; the host's faults on them are
-	/// counted (observation only).
-	#[inline]
-	pub fn host_census() -> u64 {
-		get(121)
-	}
-
-	/// Diagnostics (`placement`): sampled logical CPUs of the command
-	/// processors and the title's job workers, by physical core.
-	#[inline]
-	pub fn placement() -> bool {
-		get(122) != 0
-	}
-
 	/// Logical CPUs (a decimal mask) of queue 0x50's command processor
 	/// alone; 0: as the other compute queues (`acb_cpus`).
 	#[inline]
@@ -2940,13 +2919,6 @@ pub mod tune {
 		get(162) != 0
 	}
 
-	/// The GPU arena's coherence passes as a census (`gpu::kco`): a helper
-	/// takes the arena's CPU-written scope after each title submission and
-	/// records the age of the pages it finds written (nothing consumes them).
-	pub fn kco() -> bool {
-		get(163) != 0
-	}
-
 	/// The recording path rebuilt (R2, ROUTE60.md 2026-11-10 afternoon):
 	/// per-thread program and plan records, leaner preparation, binding and
 	/// synchronization, each producing what the earlier path produces. The
@@ -3119,16 +3091,10 @@ pub mod tune {
 pub mod ahead;
 pub mod compbench;
 pub mod compile;
-pub mod dispbench;
-pub mod drawcensus;
 pub mod exec;
 pub mod fe2;
-pub mod fe2census;
 pub mod forward;
 pub mod gpures;
-pub mod hscensus;
-pub mod itemcensus;
-pub mod kco;
 pub mod lockstat;
 pub mod pacing;
 pub mod pagetable;
@@ -3237,7 +3203,6 @@ pub mod fx {
 		}
 	}
 }
-pub mod census;
 pub mod images;
 pub mod passmap;
 pub mod png;
@@ -3251,7 +3216,6 @@ pub mod upmerge;
 pub mod upscale;
 pub mod verify;
 pub mod vk;
-pub mod xwait;
 
 use parking_lot::{Condvar, Mutex};
 use std::collections::VecDeque;
@@ -3948,9 +3912,6 @@ fn worker(q: &'static Queue, name: &str) {
 			q.done_cv.notify_all();
 			continue;
 		}
-		if q.id == GFX && frameprobe::on() {
-			frameprobe::submission(&batch.bufs);
-		}
 		// Recording past a label wait runs on through submissions: they are
 		// kept until it settles, to run again from the wait if what was
 		// recorded past it is dropped (`Cp::take_rewind_sub`).
@@ -4390,7 +4351,6 @@ pub fn submit(queue_id: u32, buffers: Vec<(u64, u32)>) {
 	if pm4_census_on() {
 		pm4_census(queue_id, &buffers);
 	}
-	kco::trigger();
 	// A frame replay holds the title at the start and end of the frame it
 	// records.
 	replay::hold();
@@ -4815,14 +4775,12 @@ pub fn start_profiler() {
 pub fn reset_profile() {
 	crate::displayclock::reset_cadence();
 	vk::present::reset_stats();
-	slotcensus::reset();
 	cp::reset_classes();
 	exec::wb_census_reset();
 	exec::replay_census_reset();
 	exec::cpw_census_reset();
 	pm4_census_reset();
 	fe3_probe::reset();
-	kco::reset();
 	if let Some(m) = PROFILE.lock().as_mut() {
 		m.clear();
 	}
@@ -4858,19 +4816,13 @@ pub fn reset_profile() {
 	images::reset_memo_stats();
 	exec::reset_pre_window();
 	exec::reset_import_window();
-	xwait::reset();
-	census::reset();
-	smalltrack::reset();
 	RUN_AHEAD.lock().clear();
-	frameprobe::reset();
-	runprobe::reset();
 	crate::mem::reset_host_calls();
 	threadcpu::reset_window();
 	crate::audio::reset_window();
 	crate::guestprof::reset();
 	fe2::reset_callers();
 	resident::reset_backing();
-	fe2census::reset();
 	exec::reset_f3_regions();
 }
 
@@ -4878,7 +4830,6 @@ pub fn reset_profile() {
 pub fn profile_report() -> String {
 	let mut s = profile_summary();
 	s.push_str(&exec::shader_profile());
-	s.push_str(&drawcensus::lines(exec::profile_flips()));
 	s.push_str(&exec::laps_report());
 	s.push_str(&images::tsharp_diff_line());
 	s.push_str(&shaders::prep_memo_line());
@@ -4894,7 +4845,6 @@ pub fn profile_report() -> String {
 	s.push_str(&forward::status_line());
 	s.push_str(&fe2::callers_line());
 	s.push_str(&resident::backing_line());
-	s.push_str(&fe2census::report());
 	s.push_str(&crate::hle::kernel::timeouts_line());
 	s.push_str(&cp::long_waits_line());
 	s.push_str(&cp::past_wait_status());
@@ -4906,7 +4856,6 @@ pub fn profile_report() -> String {
 		s.push_str(&crate::mem::ww_lines());
 	}
 	s.push_str(&exec::push_line());
-	s.push_str(&slotcensus::line());
 	if shaders::r2_check() {
 		let c: Vec<u64> = shaders::R2_CHECKS
 			.iter()
@@ -4953,24 +4902,11 @@ pub fn profile_report() -> String {
 	s.push_str(&vk::present::stats_line());
 	s.push_str(&exec::import_window_line());
 	s.push_str(&crate::mem::host_calls_line());
-	s.push_str(&xwait::status());
-	if census::on() {
-		s.push_str(&census::status());
-	}
-	if smalltrack::on() {
-		s.push_str(&smalltrack::report());
-	}
 	s.push_str(&crate::audio::window_line());
 	s.push_str(&crate::hle::libs::acm_conv::status());
 	s.push_str(&crate::guestprof::report());
 	s.push_str(&threadcpu::window_line());
 	s.push_str(&run_ahead_line());
-	if frameprobe::on() {
-		s.push_str(&frameprobe::report());
-	}
-	if runprobe::on() {
-		s.push_str(&runprobe::report());
-	}
 	s
 }
 
@@ -5124,11 +5060,6 @@ fn profile_summary() -> String {
 		}
 	}
 	s
-}
-
-/// One line per queue for hang reports.
-pub fn status() -> String {
-	status_ex(false)
 }
 
 /// Queue lines, with host stack samples of the command processors.

@@ -167,6 +167,7 @@ impl Ranges {
 	}
 
 	/// Number of disjoint ranges.
+	#[cfg(test)]
 	pub fn len(&self) -> usize {
 		self.by_start.len()
 	}
@@ -358,6 +359,7 @@ impl SeqRanges {
 	}
 
 	/// Total disjoint ranges over all batches (diagnostics).
+	#[cfg(test)]
 	pub fn ranges(&self) -> usize {
 		self.by_seq.values().map(Ranges::len).sum()
 	}

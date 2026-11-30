@@ -11,7 +11,6 @@ mod achievements;
 mod audio;
 mod camhook;
 mod cpucheck;
-mod cpudraw;
 mod cullread;
 mod display;
 mod displayclock;
@@ -24,9 +23,7 @@ mod gamestep;
 mod gpu;
 mod guestprof;
 mod heap;
-mod heapsites;
 mod hle;
-mod hostcensus;
 mod hosted;
 mod hostload;
 mod input;
@@ -37,7 +34,6 @@ mod mem;
 mod patch;
 mod pcsettings;
 mod perfhud;
-mod placement;
 mod prepplay;
 mod pspad;
 mod quit;
@@ -46,7 +42,6 @@ mod spatial;
 mod textbox;
 mod thread;
 mod titlefix;
-mod titlemem;
 mod tls;
 mod uistate;
 mod vgdiag;
@@ -101,8 +96,6 @@ pub struct Config {
 	/// session only, in a window, without an upscaler, with the GPU front end's
 	/// cautious fallbacks.
 	pub safe_mode: bool,
-	/// `--dispatch-bench` (`gpu::dispbench`).
-	pub dispatch_bench: bool,
 	/// `--prepare-play <newgame|tour>`: the shader preparation's self-play (`prepplay`).
 	pub prepare_play: Option<prepplay::Stage>,
 	/// `--prepare-threads <n>`: the self-play's background compute preparation's threads (0:
@@ -169,9 +162,6 @@ unsafe impl std::alloc::GlobalAlloc for GuardedAlloc {
 			report_huge_alloc(l.size());
 		}
 		let p = unsafe { heap::HostAlloc.alloc(l) };
-		if heapsites::tracked(l.size()) {
-			heapsites::note_alloc(p, l.size());
-		}
 		p
 	}
 	unsafe fn alloc_zeroed(&self, l: std::alloc::Layout) -> *mut u8 {
@@ -179,28 +169,16 @@ unsafe impl std::alloc::GlobalAlloc for GuardedAlloc {
 			report_huge_alloc(l.size());
 		}
 		let p = unsafe { heap::HostAlloc.alloc_zeroed(l) };
-		if heapsites::tracked(l.size()) {
-			heapsites::note_alloc(p, l.size());
-		}
 		p
 	}
 	unsafe fn dealloc(&self, p: *mut u8, l: std::alloc::Layout) {
-		if heapsites::tracked(l.size()) {
-			heapsites::note_free(p);
-		}
 		unsafe { heap::HostAlloc.dealloc(p, l) }
 	}
 	unsafe fn realloc(&self, p: *mut u8, l: std::alloc::Layout, new_size: usize) -> *mut u8 {
 		if new_size > HUGE_ALLOC {
 			report_huge_alloc(new_size);
 		}
-		if heapsites::tracked(l.size()) {
-			heapsites::note_free(p);
-		}
 		let q = unsafe { heap::HostAlloc.realloc(p, l, new_size) };
-		if heapsites::tracked(new_size) {
-			heapsites::note_alloc(q, new_size);
-		}
 		q
 	}
 }
@@ -272,7 +250,6 @@ fn parse_args() -> Config {
 	let mut translation_fingerprint = false;
 	let mut progress = None;
 	let mut safe_mode = false;
-	let mut dispatch_bench = false;
 	let mut record_bench = None;
 	let mut prepare_play = None;
 	let mut prepare_threads = 0usize;
@@ -318,7 +295,6 @@ fn parse_args() -> Config {
 					.next()
 					.expect("--pipeline-test needs a capture file"))
 			}
-			"--dispatch-bench" => dispatch_bench = true,
 			"--progress" => {
 				progress = Some(PathBuf::from(
 					args.next().expect("--progress needs a file"),
@@ -482,7 +458,6 @@ fn parse_args() -> Config {
 		translation_fingerprint,
 		progress,
 		safe_mode,
-		dispatch_bench,
 		prepare_play,
 		prepare_threads,
 		prepare_chunk,
@@ -679,13 +654,6 @@ fn poll_control(path: &Path, offset: &mut u64) {
 					_ => Err("usage: walktest <x> <y> <ms 1000..60000> [name]"
 						.into()),
 				}
-			}
-			"itemcensus" => {
-				// `itemcensus` (`DS_ITEM_CENSUS=1`): a frame's prepared draws
-				// against the frame
-				// before by content, the totals since the last report.
-				info!("{}", gpu::itemcensus::report());
-				Ok(())
 			}
 			"turntest" => {
 				// `turntest <x> <ms> [name]`: the right stick held sideways, the
@@ -1528,11 +1496,6 @@ fn poll_control(path: &Path, offset: &mut u64) {
 					thread_summary(),
 					hle::libs::agc_cmd::emit_status()
 				);
-				Ok(())
-			}
-			"waits" => {
-				// `DS_WAIT_CENSUS=1`: the title's waits since the last report.
-				info!("waits at flip {flip}:\n{}", hle::waitcensus::report());
 				Ok(())
 			}
 			"iostat" => {
@@ -3625,14 +3588,8 @@ This happens when other software takes that range. Restart the PC and try again.
 	game::set(cfg.source.clone());
 	prepplay::start();
 	exception::install();
-	heapsites::start();
 	hosted::init();
 	hosted::self_test_maybe();
-	if cfg.dispatch_bench {
-		let code = gpu::dispbench::run();
-		log::flush();
-		std::process::exit(code);
-	}
 	if let Some(c) = &cfg.pipeline_test {
 		let code = gpu::exec::pipeline_test(c);
 		log::flush();
@@ -4112,9 +4069,6 @@ This happens when other software takes that range. Restart the PC and try again.
 		}
 		if ticks % 8 == 0 && exception::break_stats_enabled() {
 			exception::dump_break_stats();
-		}
-		if ticks % 4 == 0 {
-			titlemem::tick(start.elapsed().as_secs());
 		}
 		crate::log::try_flush();
 		if let Some((path, offset)) = control.as_mut() {

@@ -310,10 +310,6 @@ fn note_textures(
 	}
 }
 
-fn f(v: u32) -> f32 {
-	f32::from_bits(v)
-}
-
 /// `DS_CAPTURE_DRAWS=1` (every draw) or `=<from>-<to>` (capture events):
 /// after each such draw, the pixels of its first color target and of its
 /// stencil that changed (and the nonzero stencil count) are reported, and
