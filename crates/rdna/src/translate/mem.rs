@@ -678,7 +678,7 @@ fn load_dwords(tr: &mut T, var: Word, addr: Word, n: u32, bytes: bool) -> R<Vec<
 	let (merge, then_b, else_b) = (tr.b.id(), tr.b.id(), tr.b.id());
 	ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 	ok(tr.b.branch_conditional(aligned_, then_b, else_b, []))?;
-	e(tr.b.begin_block(Some(then_b)))?;
+	e(tr.begin_block(Some(then_b)))?;
 	let vt = if n == 2 { tr.t.v2u } else { tr.t.v4u };
 	let vv = match how {
 		VecAccess::View(view) => {
@@ -698,14 +698,14 @@ fn load_dwords(tr: &mut T, var: Word, addr: Word, n: u32, bytes: bool) -> R<Vec<
 		va.push(e(tr.b.composite_extract(u, None, vv, [k]))?);
 	}
 	ok(tr.b.branch(merge))?;
-	e(tr.b.begin_block(Some(else_b)))?;
+	e(tr.begin_block(Some(else_b)))?;
 	let vs = scalar(tr)?;
 	// (The scalar path may open blocks: it ends in the block being emitted
 	// now, which the phi names; an invalid phi crashed the driver's
 	// compiler, 2026-11-10.)
 	let else_end = tr.current_label()?;
 	ok(tr.b.branch(merge))?;
-	e(tr.b.begin_block(Some(merge)))?;
+	e(tr.begin_block(Some(merge)))?;
 	let mut out = Vec::new();
 	for k in 0..n as usize {
 		out.push(e(tr.b.phi(u, None, [(va[k], then_b), (vs[k], else_end)]))?);
@@ -740,7 +740,7 @@ fn store_dwords(tr: &mut T, var: Word, addr: Word, vals: &[Word]) -> R<()> {
 	let (merge, then_b, else_b) = (tr.b.id(), tr.b.id(), tr.b.id());
 	ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 	ok(tr.b.branch_conditional(aligned_, then_b, else_b, []))?;
-	e(tr.b.begin_block(Some(then_b)))?;
+	e(tr.begin_block(Some(then_b)))?;
 	let vt = if n == 2 { tr.t.v2u } else { tr.t.v4u };
 	let vv = e(tr.b.composite_construct(vt, None, vals.to_vec()))?;
 	match how {
@@ -757,10 +757,10 @@ fn store_dwords(tr: &mut T, var: Word, addr: Word, vals: &[Word]) -> R<()> {
 		}
 	}
 	ok(tr.b.branch(merge))?;
-	e(tr.b.begin_block(Some(else_b)))?;
+	e(tr.begin_block(Some(else_b)))?;
 	scalar(tr)?;
 	ok(tr.b.branch(merge))?;
-	e(tr.b.begin_block(Some(merge)))?;
+	e(tr.begin_block(Some(merge)))?;
 	Ok(())
 }
 
@@ -1880,7 +1880,7 @@ fn mark_dwords_once(tr: &mut T, r: usize, d0: Word, n: u32) -> R<()> {
 		let (merge, near_b, far_b) = (tr.b.id(), tr.b.id(), tr.b.id());
 		ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 		ok(tr.b.branch_conditional(near, near_b, far_b, []))?;
-		e(tr.b.begin_block(Some(near_b)))?;
+		e(tr.begin_block(Some(near_b)))?;
 		let words = if n > 1 { 5 } else { 4 };
 		let mut ors = Vec::with_capacity(words);
 		for k in 0..words as u32 {
@@ -1957,7 +1957,7 @@ fn mark_dwords_once(tr: &mut T, r: usize, d0: Word, n: u32) -> R<()> {
 			Ok(())
 		})?;
 		ok(tr.b.branch(merge))?;
-		e(tr.b.begin_block(Some(far_b)))?;
+		e(tr.begin_block(Some(far_b)))?;
 		if tr.spec.marks_held {
 			let any0 = e(tr.b.i_not_equal(b, None, m0, z))?;
 			tr.guarded(any0, &mut |tr| {
@@ -1996,7 +1996,7 @@ fn mark_dwords_once(tr: &mut T, r: usize, d0: Word, n: u32) -> R<()> {
 			})?;
 		}
 		ok(tr.b.branch(merge))?;
-		e(tr.b.begin_block(Some(merge)))?;
+		e(tr.begin_block(Some(merge)))?;
 		Ok(())
 	})
 }
@@ -2252,13 +2252,13 @@ fn mark_bytes(tr: &mut T, r: usize, addr: Word, nbytes: u32) -> R<()> {
 	let (merge, two_b, one_b) = (tr.b.id(), tr.b.id(), tr.b.id());
 	ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 	ok(tr.b.branch_conditional(spans, two_b, one_b, []))?;
-	e(tr.b.begin_block(Some(two_b)))?;
+	e(tr.begin_block(Some(two_b)))?;
 	mark_dwords(tr, r, d0, 2)?;
 	ok(tr.b.branch(merge))?;
-	e(tr.b.begin_block(Some(one_b)))?;
+	e(tr.begin_block(Some(one_b)))?;
 	mark_dwords(tr, r, d0, 1)?;
 	ok(tr.b.branch(merge))?;
-	e(tr.b.begin_block(Some(merge)))?;
+	e(tr.begin_block(Some(merge)))?;
 	Ok(())
 }
 
@@ -2748,16 +2748,16 @@ pub fn image(tr: &mut T, ins: &Inst) -> R<()> {
 			let (merge, then_b, else_b) = (tr.b.id(), tr.b.id(), tr.b.id());
 			ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 			ok(tr.b.branch_conditional(is3d, then_b, else_b, []))?;
-			e(tr.b.begin_block(Some(then_b)))?;
+			e(tr.begin_block(Some(then_b)))?;
 			image_with(tr, ins)?;
 			ok(tr.b.branch(merge))?;
-			e(tr.b.begin_block(Some(else_b)))?;
+			e(tr.begin_block(Some(else_b)))?;
 			tr.images.insert(ri, alt);
 			let r = image_with(tr, ins);
 			tr.images.insert(ri, main);
 			r?;
 			ok(tr.b.branch(merge))?;
-			e(tr.b.begin_block(Some(merge)))?;
+			e(tr.begin_block(Some(merge)))?;
 			return Ok(());
 		}
 	}
@@ -3906,9 +3906,9 @@ pub fn export(tr: &mut T, ins: &Inst) -> R<()> {
 		let kill = tr.b.id();
 		ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 		ok(tr.b.branch_conditional(nact, kill, merge, []))?;
-		e(tr.b.begin_block(Some(kill)))?;
+		e(tr.begin_block(Some(kill)))?;
 		ok(tr.b.kill())?;
-		e(tr.b.begin_block(Some(merge)))?;
+		e(tr.begin_block(Some(merge)))?;
 	}
 	match tgt {
 		0..=7 => {

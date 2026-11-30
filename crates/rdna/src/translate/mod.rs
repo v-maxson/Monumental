@@ -1190,7 +1190,48 @@ pub(crate) fn ok<E: std::fmt::Debug>(r: Result<(), E>) -> R<()> {
 	r.map_err(|x| format!("spirv builder: {x:?}"))
 }
 
+/// Basic blocks begun by translator call site while counting (`count_blocks`; the compile
+/// bench's `DS_CB_BLOCK_SITES`): which constructs give the translations their blocks.
+static BLOCK_SITES: std::sync::Mutex<Option<HashMap<(&'static str, u32), u64>>> =
+	std::sync::Mutex::new(None);
+
+/// Starts (or, with `false`, stops) counting `T::begin_block` by call site.
+pub fn count_blocks(on: bool) {
+	*BLOCK_SITES.lock().unwrap_or_else(|e| e.into_inner()) = on.then(HashMap::default);
+	COUNTING.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether `BLOCK_SITES` counts (translations take its lock only then).
+static COUNTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The counts so far, the most blocks first: (file, line, blocks).
+pub fn block_sites() -> Vec<(&'static str, u32, u64)> {
+	let g = BLOCK_SITES.lock().unwrap_or_else(|e| e.into_inner());
+	let mut v: Vec<_> = g.iter().flatten().map(|(&(f, l), &n)| (f, l, n)).collect();
+	v.sort_by(|a, b| b.2.cmp(&a.2));
+	v
+}
+
 impl<'a> T<'a> {
+	/// `b.begin_block`, counted by call site while `count_blocks` is on.
+	#[track_caller]
+	pub(crate) fn begin_block(
+		&mut self,
+		label: Option<Word>,
+	) -> Result<Word, rspirv::dr::Error> {
+		if COUNTING.load(std::sync::atomic::Ordering::Relaxed) {
+			let at = std::panic::Location::caller();
+			if let Some(m) = BLOCK_SITES
+				.lock()
+				.unwrap_or_else(|e| e.into_inner())
+				.as_mut()
+			{
+				*m.entry((at.file(), at.line())).or_insert(0) += 1;
+			}
+		}
+		self.b.begin_block(label)
+	}
+
 	pub fn u(&mut self, v: u32) -> Word {
 		let ty = self.t.u32;
 		*self.consts
@@ -2268,16 +2309,18 @@ impl<'a> T<'a> {
 		e(self.b.group_non_uniform_all(self.t.bool_, None, sg, c))
 	}
 
-	/// Emits `f` in a block executed only when `cond` holds.
+	/// Emits `f` in a block executed only when `cond` holds. (`track_caller`: block counts go
+	/// to the caller, `count_blocks`.)
+	#[track_caller]
 	pub fn guarded(&mut self, cond: Word, f: &mut dyn FnMut(&mut T) -> R<()>) -> R<()> {
 		let merge = self.b.id();
 		let body = self.b.id();
 		ok(self.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 		ok(self.b.branch_conditional(cond, body, merge, []))?;
-		e(self.b.begin_block(Some(body)))?;
+		e(self.begin_block(Some(body)))?;
 		f(self)?;
 		ok(self.b.branch(merge))?;
-		e(self.b.begin_block(Some(merge)))?;
+		e(self.begin_block(Some(merge)))?;
 		Ok(())
 	}
 }
@@ -3539,7 +3582,7 @@ pub fn translate(code: &[Inst], plan: &Plan, spec: &Spec) -> R<Output> {
 	let fn_ty = tr.b.type_function(void, []);
 	let func =
 		e(tr.b.begin_function(void, None, spirv::FunctionControl::NONE, fn_ty))?;
-	e(tr.b.begin_block(None))?;
+	e(tr.begin_block(None))?;
 	let arr_s = {
 		let n = tr.u(128);
 		tr.b.type_array(tr.t.u32, n)
@@ -4694,10 +4737,10 @@ fn emit_range(
 		let (body, merge) = (tr.b.id(), tr.b.id());
 		ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 		ok(tr.b.branch_conditional(here, body, merge, []))?;
-		e(tr.b.begin_block(Some(body)))?;
+		e(tr.begin_block(Some(body)))?;
 		emit_block_body(tr, code, s, end)?;
 		ok(tr.b.branch(merge))?;
-		e(tr.b.begin_block(Some(merge)))?;
+		e(tr.begin_block(Some(merge)))?;
 		i += 1;
 	}
 	Ok(())
@@ -4977,7 +5020,7 @@ fn emit_tree(
 		let (body, merge) = (tr.b.id(), tr.b.id());
 		ok(tr.b.selection_merge(merge, spirv::SelectionControl::NONE))?;
 		ok(tr.b.branch_conditional(here, body, merge, []))?;
-		e(tr.b.begin_block(Some(body)))?;
+		e(tr.begin_block(Some(body)))?;
 		emit_block_body(tr, code, s, end)?;
 		if nested && !g.kids[k].is_empty() {
 			emit_tree(
@@ -4992,7 +5035,7 @@ fn emit_tree(
 			)?;
 		}
 		ok(tr.b.branch(merge))?;
-		e(tr.b.begin_block(Some(merge)))?;
+		e(tr.begin_block(Some(merge)))?;
 		if !nested {
 			for &c in g.kids[k].iter().rev() {
 				queue.push_front(c);
@@ -5015,13 +5058,13 @@ fn emit_loop(
 ) -> R<()> {
 	let (head, body, cont, merge) = (tr.b.id(), tr.b.id(), tr.b.id(), tr.b.id());
 	ok(tr.b.branch(head))?;
-	e(tr.b.begin_block(Some(head)))?;
+	e(tr.begin_block(Some(head)))?;
 	ok(tr.b.loop_merge(merge, cont, spirv::LoopControl::NONE, []))?;
 	ok(tr.b.branch(body))?;
-	e(tr.b.begin_block(Some(body)))?;
+	e(tr.begin_block(Some(body)))?;
 	emit_range(tr, code, starts, loops, lo, hi, Some(h))?;
 	ok(tr.b.branch(cont))?;
-	e(tr.b.begin_block(Some(cont)))?;
+	e(tr.begin_block(Some(cont)))?;
 	let bt = tr.t.bool_;
 	let pc = e(tr.b.load(tr.t.u32, None, tr.pc_var, None, []))?;
 	let kh = tr.u(h);
@@ -5042,7 +5085,7 @@ fn emit_loop(
 		again = e(tr.b.logical_and(bt, None, again, go))?;
 	}
 	ok(tr.b.branch_conditional(again, head, merge, []))?;
-	e(tr.b.begin_block(Some(merge)))?;
+	e(tr.begin_block(Some(merge)))?;
 	Ok(())
 }
 
@@ -5057,7 +5100,7 @@ fn emit_watchdog_record(tr: &mut T) -> R<()> {
 	let end = tr.b.id();
 	ok(tr.b.selection_merge(end, spirv::SelectionControl::NONE))?;
 	ok(tr.b.branch_conditional(stopped, rec, end, []))?;
-	e(tr.b.begin_block(Some(rec)))?;
+	e(tr.begin_block(Some(rec)))?;
 	let z = tr.u(0);
 	let p = e(tr.b.access_chain(tr.t.sb_u32, None, wd, [z, z]))?;
 	let scope = tr.u(spirv::Scope::Device as u32);
@@ -5078,7 +5121,7 @@ fn emit_watchdog_record(tr: &mut T) -> R<()> {
 		ok(tr.b.store(p, v, None, []))?;
 	}
 	ok(tr.b.branch(end))?;
-	e(tr.b.begin_block(Some(end)))?;
+	e(tr.begin_block(Some(end)))?;
 	Ok(())
 }
 
@@ -5095,10 +5138,10 @@ fn emit_dispatch_loop(tr: &mut T, code: &[Inst], starts: &BTreeSet<u32>) -> R<()
 		Some(steps) if !tr.sync_starts.is_empty() => {
 			let (oh, ob, oc, ox) = (tr.b.id(), tr.b.id(), tr.b.id(), tr.b.id());
 			ok(tr.b.branch(oh))?;
-			e(tr.b.begin_block(Some(oh)))?;
+			e(tr.begin_block(Some(oh)))?;
 			ok(tr.b.loop_merge(ox, oc, spirv::LoopControl::NONE, []))?;
 			ok(tr.b.branch(ob))?;
-			e(tr.b.begin_block(Some(ob)))?;
+			e(tr.begin_block(Some(ob)))?;
 			let z = tr.u(0);
 			ok(tr.b.store(steps, z, None, []))?;
 			Some((steps, oh, oc, ox))
@@ -5111,10 +5154,10 @@ fn emit_dispatch_loop(tr: &mut T, code: &[Inst], starts: &BTreeSet<u32>) -> R<()
 	let cont = tr.b.id();
 	let exit = tr.b.id();
 	ok(tr.b.branch(header))?;
-	e(tr.b.begin_block(Some(header)))?;
+	e(tr.begin_block(Some(header)))?;
 	ok(tr.b.loop_merge(exit, cont, spirv::LoopControl::NONE, []))?;
 	ok(tr.b.branch(dispatch))?;
-	e(tr.b.begin_block(Some(dispatch)))?;
+	e(tr.begin_block(Some(dispatch)))?;
 	let pc = e(tr.b.load(tr.t.u32, None, tr.pc_var, None, []))?;
 	if let Some((steps, ..)) = rounds {
 		let bt = tr.t.bool_;
@@ -5131,9 +5174,9 @@ fn emit_dispatch_loop(tr: &mut T, code: &[Inst], starts: &BTreeSet<u32>) -> R<()
 		let (brk, go) = (tr.b.id(), tr.b.id());
 		ok(tr.b.selection_merge(go, spirv::SelectionControl::NONE))?;
 		ok(tr.b.branch_conditional(leave, brk, go, []))?;
-		e(tr.b.begin_block(Some(brk)))?;
+		e(tr.begin_block(Some(brk)))?;
 		ok(tr.b.branch(exit))?;
-		e(tr.b.begin_block(Some(go)))?;
+		e(tr.begin_block(Some(go)))?;
 		let one = tr.u(1);
 		let n1 = e(tr.b.i_add(tr.t.u32, None, n, one))?;
 		ok(tr.b.store(steps, n1, None, []))?;
@@ -5147,14 +5190,14 @@ fn emit_dispatch_loop(tr: &mut T, code: &[Inst], starts: &BTreeSet<u32>) -> R<()
 	ok(tr.b.switch(pc, sw_merge, targets))?;
 	let starts_vec: Vec<u32> = starts.iter().copied().collect();
 	for (bi, &(start, id)) in block_ids.iter().enumerate() {
-		e(tr.b.begin_block(Some(id)))?;
+		e(tr.begin_block(Some(id)))?;
 		let end = starts_vec.get(bi + 1).copied().unwrap_or(u32::MAX);
 		emit_block_body(tr, code, start, end)?;
 		ok(tr.b.branch(sw_merge))?;
 	}
-	e(tr.b.begin_block(Some(sw_merge)))?;
+	e(tr.begin_block(Some(sw_merge)))?;
 	ok(tr.b.branch(cont))?;
-	e(tr.b.begin_block(Some(cont)))?;
+	e(tr.begin_block(Some(cont)))?;
 	let pc2 = e(tr.b.load(tr.t.u32, None, tr.pc_var, None, []))?;
 	let ex = tr.u(PC_EXIT);
 	let mut done = e(tr.b.i_equal(tr.t.bool_, None, pc2, ex))?;
@@ -5168,11 +5211,11 @@ fn emit_dispatch_loop(tr: &mut T, code: &[Inst], starts: &BTreeSet<u32>) -> R<()
 		done = e(tr.b.logical_or(tr.t.bool_, None, done, over))?;
 	}
 	ok(tr.b.branch_conditional(done, exit, header, []))?;
-	e(tr.b.begin_block(Some(exit)))?;
+	e(tr.begin_block(Some(exit)))?;
 	if let Some((_, oh, oc, ox)) = rounds {
 		// Next round unless finished (or stopped by the watchdog).
 		ok(tr.b.branch(oc))?;
-		e(tr.b.begin_block(Some(oc)))?;
+		e(tr.begin_block(Some(oc)))?;
 		let pc3 = e(tr.b.load(tr.t.u32, None, tr.pc_var, None, []))?;
 		let mut fin = e(tr.b.i_equal(tr.t.bool_, None, pc3, ex))?;
 		if let Some(ctr) = tr.loop_ctr {
@@ -5182,7 +5225,7 @@ fn emit_dispatch_loop(tr: &mut T, code: &[Inst], starts: &BTreeSet<u32>) -> R<()
 			fin = e(tr.b.logical_or(tr.t.bool_, None, fin, over))?;
 		}
 		ok(tr.b.branch_conditional(fin, ox, oh, []))?;
-		e(tr.b.begin_block(Some(ox)))?;
+		e(tr.begin_block(Some(ox)))?;
 	}
 	emit_watchdog_record(tr)?;
 	ok(tr.b.ret())?;

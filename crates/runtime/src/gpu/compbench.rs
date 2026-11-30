@@ -2068,6 +2068,9 @@ pub fn run(args: &[String], src: &dsconfig::zar::Source) -> i32 {
 		"compile bench: {} programs of {min_insts} instructions or more (the largest first)",
 		progs.len()
 	);
+	// DS_CB_BLOCK_SITES=1: the translations' basic blocks counted by translator call site.
+	let sites = std::env::var("DS_CB_BLOCK_SITES").ok().as_deref() == Some("1");
+	rdna::translate::count_blocks(sites);
 	let mut rows: Vec<(u64, usize, usize, f64, f64)> = Vec::new();
 	let t_all = Instant::now();
 	// DS_CB_PER_LANE=1: translated per lane (`Spec::per_lane`) whatever the
@@ -2102,6 +2105,20 @@ pub fn run(args: &[String], src: &dsconfig::zar::Source) -> i32 {
 		// (`Spec::lane_guards`; sizing only: wrong under a partial EXEC).
 		if std::env::var("DS_CB_NO_GUARDS").ok().as_deref() == Some("1") {
 			spec.lane_guards = false;
+		}
+		// DS_CB_NO_MARKS=1 / DS_CB_UNTOUCHED=1 / DS_CB_NO_LOD=1 (sizing only, wrong
+		// results): no write marks (`Spec::write_marks`), marks without
+		// their page list (`Spec::marks_untouched`), no LOD statistics
+		// (`Spec::lod_stats`).
+		let on = |k: &str| std::env::var(k).ok().as_deref() == Some("1");
+		if on("DS_CB_NO_MARKS") {
+			spec.write_marks = false;
+		}
+		if on("DS_CB_UNTOUCHED") {
+			spec.marks_untouched = true;
+		}
+		if on("DS_CB_NO_LOD") {
+			spec.lod_stats = false;
 		}
 		// (Learned specs as a preparation keys them now; `DS_CB_FORMATS=1`
 		// keeps the formats the learned dispatches had instead of the
@@ -2177,6 +2194,17 @@ pub fn run(args: &[String], src: &dsconfig::zar::Source) -> i32 {
 		}
 	}
 	rows.sort_by(|a, b| b.4.total_cmp(&a.4));
+	if sites {
+		let v = rdna::translate::block_sites();
+		let all: u64 = v.iter().map(|s| s.2).sum();
+		for (f, l, n) in v {
+			crate::info!(
+				"compile bench: blocks from {f}:{l}: {n} ({:.1}%)",
+				n as f64 * 100.0 / all.max(1) as f64
+			);
+		}
+		rdna::translate::count_blocks(false);
+	}
 	let total: f64 = rows.iter().map(|r| r.4).sum();
 	let words: usize = rows.iter().map(|r| r.2).sum();
 	crate::info!(
