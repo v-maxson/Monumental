@@ -576,8 +576,13 @@ pub fn start() {
 	prepare_files(s);
 	crate::log::tap_on();
 	crate::info!(
-		"prepare-play: stage {} (the shader preparation's self-play: no window, no sound, the system's controllers, keyboard and mouse left alone; its settings, saves and title folders in {})",
+		"prepare-play: stage {} ({}; the system's controllers, keyboard and mouse left alone; its settings, saves and title folders in {})",
 		s.stage.name(),
+		if s.stage == Stage::Bench {
+			"the benchmark: a window, sound and the player's settings"
+		} else {
+			"the shader preparation's self-play: no window, no sound"
+		},
 		crate::paths().cache.display()
 	);
 	// A part of the levels begun after the preparation's time is up: the store is marked

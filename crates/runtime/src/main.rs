@@ -451,7 +451,7 @@ fn parse_args() -> Config {
 			|| translation_fingerprint
 			|| precompile_all.is_some()
 			|| compile_bench.is_some()
-			|| prepare_play.is_some()
+			|| prepare_play.is_some_and(|s| s != prepplay::Stage::Bench)
 			|| pb_check.is_some(),
 		control,
 		cache,
@@ -3384,20 +3384,25 @@ fn main() {
 	// from the command line before anything can fail: no message box (`player_error`) and none
 	// of Windows' own error popups, which a hidden run would leave waiting for a click (the
 	// review of 2026-11-20: the memory range's error came before the arguments were read).
-	// The preparation's runs keep the PC from sleeping while they last.
+	// The preparation's runs keep the PC from sleeping while they last. (The benchmark,
+	// `--prepare-play bench`, is a game in a window as the player plays it: none of this.)
 	{
 		let args: Vec<String> = std::env::args().skip(1).collect();
-		if args.iter().any(|a| {
-			matches!(
-				a.as_str(),
-				"--headless"
-					| "--prepare-play"
-					| "--precompile-all"
-					| "--pb-check"
-					| "--translation-fingerprint"
-					| "--compile-bench"
-			)
-		}) {
+		let bench = args
+			.windows(2)
+			.any(|w| w[0] == "--prepare-play" && w[1] == "bench");
+		if !bench
+			&& args.iter().any(|a| {
+				matches!(
+					a.as_str(),
+					"--headless"
+						| "--prepare-play"
+						| "--precompile-all"
+						| "--pb-check"
+						| "--translation-fingerprint"
+						| "--compile-bench"
+				)
+			}) {
 			HEADLESS.store(true, std::sync::atomic::Ordering::Relaxed);
 			unsafe {
 				use windows_sys::Win32::System::Diagnostics::Debug::{
@@ -3412,16 +3417,17 @@ fn main() {
 			}
 		}
 		// (The helper processes load no Streamline: `upscale::HELPER`.)
-		if args.iter().any(|a| {
-			matches!(
-				a.as_str(),
-				"--prepare-play"
-					| "--precompile-all"
-					| "--pb-check"
-					| "--translation-fingerprint"
-					| "--compile-bench"
-			)
-		}) {
+		if !bench
+			&& args.iter().any(|a| {
+				matches!(
+					a.as_str(),
+					"--prepare-play"
+						| "--precompile-all"
+						| "--pb-check"
+						| "--translation-fingerprint"
+						| "--compile-bench"
+				)
+			}) {
 			gpu::upscale::HELPER.store(true, std::sync::atomic::Ordering::Relaxed);
 		}
 		if args.iter()
