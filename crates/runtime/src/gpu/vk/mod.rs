@@ -1681,6 +1681,16 @@ impl Ctx {
 	/// The largest device-local heap's use by this process (VK_EXT_memory_budget; None without
 	/// it) and its size, bytes: the performance overlay's video memory (`perfhud`).
 	pub fn local_heap_use(&self) -> Option<(u64, u64)> {
+		self.heap_use(true)
+	}
+
+	/// The largest heap in system memory (the driver's allocations there): used and size.
+	pub fn host_heap_use(&self) -> Option<(u64, u64)> {
+		self.heap_use(false)
+	}
+
+	/// The largest heap that is (or is not) device-local: its use and size (memory budget).
+	fn heap_use(&self, device_local: bool) -> Option<(u64, u64)> {
 		if !self.memory_budget {
 			return None;
 		}
@@ -1697,6 +1707,7 @@ impl Ctx {
 				props.memory_heaps[i]
 					.flags
 					.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)
+					== device_local
 			})
 			.max_by_key(|&i| props.memory_heaps[i].size)?;
 		Some((budget.heap_usage[i], props.memory_heaps[i].size))

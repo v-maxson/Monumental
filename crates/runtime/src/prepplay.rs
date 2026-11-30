@@ -1383,13 +1383,13 @@ impl Play {
 		let mut marks = crate::bench::Marks::default();
 		let (save_load, from) = self.into_game("dsport-bench: start")?;
 		marks.loads
-			.push(("the save (Continue to in game)".into(), save_load));
+			.push(("the save (Continue to in game)".into(), save_load, None));
 		crate::bench::start();
 		self.step("the route");
 		// (From before the route began: its first level's load is marked right after its
 		// start.)
 		let mut at = from;
-		let mut load: Option<(String, f64)> = None;
+		let mut load: Option<(String, f64, crate::bench::LoadMark)> = None;
 		let mut open: Option<(String, u64)> = None;
 		loop {
 			self.sleep(0.25)?;
@@ -1413,18 +1413,27 @@ impl Play {
 			for (ms, what) in new {
 				let us = crate::bench::log_ms_to_us(ms);
 				if let Some(tag) = what.strip_prefix("load ") {
-					load = Some((tag.to_string(), ms));
+					load = Some((
+						tag.to_string(),
+						ms,
+						crate::bench::load_mark(),
+					));
 				} else if let Some(tag) = what.strip_prefix("loaded ") {
-					if let Some((_, from)) = load.take() {
+					if let Some((_, from, mark)) = load.take() {
 						marks.loads.push((
 							format!("level {tag}"),
 							(ms - from) / 1000.0,
+							Some(crate::bench::load_breakdown(&mark)),
 						));
 					}
 				} else if let Some(name) = what.strip_prefix("begin ") {
 					open = Some((name.to_string(), us));
 				} else if what == "end" {
 					if let Some((name, from)) = open.take() {
+						marks.maps.push((
+							name.clone(),
+							crate::bench::memory_map(),
+						));
 						marks.segments.push((name, from, us));
 					}
 				} else if what == "done" {

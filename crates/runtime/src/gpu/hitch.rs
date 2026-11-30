@@ -68,6 +68,24 @@ const NAMES: [&str; KINDS + 1] = [
 
 /// Work shorter than this is not kept (us).
 const MIN_US: u64 = 2_000;
+
+/// All work noted so far by kind, short work too (us summed over threads; the benchmark's load
+/// breakdown).
+pub static TOTAL_US: [AtomicU64; KINDS] = [const { AtomicU64::new(0) }; KINDS];
+
+/// Adds to `TOTAL_US` while a benchmark records (the placement checks note millions of short
+/// parts a session: no shared write otherwise).
+#[inline]
+fn add_total(kind: Kind, us: u64) {
+	if crate::bench::recording() {
+		TOTAL_US[kind as usize].fetch_add(us, Ordering::Relaxed);
+	}
+}
+
+/// `TOTAL_US`'s kinds' names.
+pub fn kind_names() -> &'static [&'static str] {
+	&NAMES[..KINDS]
+}
 /// Recent work kept for the next reports.
 const KEEP: usize = 1024;
 /// Batches' GPU spans kept (a few frames' worth).
@@ -486,6 +504,7 @@ pub fn now_us() -> u64 {
 /// for the hitch reports (kept if at least 2 ms long; `what` is called only
 /// then).
 pub fn note(kind: Kind, start: u64, end: u64, what: impl FnOnce() -> String) {
+	add_total(kind, end.saturating_sub(start));
 	if end.saturating_sub(start) < MIN_US {
 		return;
 	}
@@ -522,6 +541,7 @@ pub fn note_since(kind: Kind, t0: std::time::Instant, what: impl FnOnce() -> Str
 	// thread's track: what a recording thread was doing inside a command.)
 	let tl = us >= 100 && super::timeline::on();
 	if us < MIN_US && !tl {
+		add_total(kind, us);
 		return;
 	}
 	let text = what();
