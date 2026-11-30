@@ -293,7 +293,7 @@ pub const MARK_HELD_WORDS: u32 = (MARK_SPAN_BYTES / 4096 / 32) as u32;
 pub const MARK_TOTAL_WORDS: u32 = MARK_HELD_AT + MARK_HELD_WORDS;
 /// `mirror_scatter_counting`'s buckets: 2^WB_BUCKET_SHIFT pages (1 MiB).
 pub const WB_BUCKET_SHIFT: u32 = 8;
-pub const WB_BUCKETS: u32 = (MARK_SPAN_BYTES / 4096 >> WB_BUCKET_SHIFT) as u32;
+pub const WB_BUCKETS: u32 = ((MARK_SPAN_BYTES / 4096) >> WB_BUCKET_SHIFT) as u32;
 /// Then a bit per bucket: its pages' dwords are left out of the counting
 /// write-back's stores (diagnosis, the runtime's `wbb lazy`).
 pub const WB_LAZY_AT: u32 = MARK_AUX_AT + 2 * WB_BUCKETS;
@@ -1818,270 +1818,6 @@ fn build_timestamp_many() -> Result<Vec<u32>, rspirv::dr::Error> {
 	Ok(b.module().assemble())
 }
 
-#[cfg(test)]
-mod tests {
-	#[test]
-	fn sharpen_kernel_assembles() {
-		let w = super::sharpen();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(std::path::Path::new(&dir).join("sharpen.spv"), bytes)
-				.unwrap();
-		}
-	}
-
-	#[test]
-	fn detile_kernel_assembles() {
-		let w = super::detile();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(std::path::Path::new(&dir).join("detile.spv"), bytes)
-				.unwrap();
-		}
-	}
-
-	#[test]
-	fn timestamp_many_kernel_assembles() {
-		let w = super::timestamp_store_many();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("timestamp_store_many.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn timestamp_kernel_assembles() {
-		let w = super::timestamp_store();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("timestamp_store.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn gather_kernel_assembles() {
-		let w = super::mirror_gather();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(std::path::Path::new(&dir).join("mirror_gather.spv"), bytes)
-				.unwrap();
-		}
-	}
-
-	#[test]
-	fn zero_store_kernel_assembles() {
-		let w = super::zero_store();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(std::path::Path::new(&dir).join("zero_store.spv"), bytes)
-				.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_kernel_assembles() {
-		let w = super::mirror_scatter();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_variants_assemble() {
-		let all = [
-			("mirror_scatter_reset", super::mirror_scatter_reset()),
-			("mirror_scatter_counting", super::mirror_scatter_counting()),
-			(
-				"mirror_scatter_hold_census",
-				super::mirror_scatter_hold_census(),
-			),
-			("mirror_scatter_split", super::mirror_scatter_split()),
-			("mirror_scatter_held", super::mirror_scatter_held()),
-		];
-		for (name, w) in all {
-			assert_eq!(w[0], 0x0723_0203);
-			if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-				let bytes: Vec<u8> =
-					w.iter().flat_map(|x| x.to_le_bytes()).collect();
-				std::fs::write(
-					std::path::Path::new(&dir).join(format!("{name}.spv")),
-					bytes,
-				)
-				.unwrap();
-			}
-		}
-	}
-
-	#[test]
-	fn scatter_same_skip_kernel_assembles() {
-		let w = super::mirror_scatter_same_skip();
-		assert_eq!(w[0], 0x0723_0203);
-		assert_ne!(w, super::mirror_scatter_same_census());
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter_same_skip.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_same_census_kernel_assembles() {
-		let w = super::mirror_scatter_same_census();
-		assert_eq!(w[0], 0x0723_0203);
-		assert_ne!(w, super::mirror_scatter_reset());
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter_same_census.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_held_kernel_assembles() {
-		let w = super::mirror_scatter_held();
-		assert_eq!(w[0], 0x0723_0203);
-		assert_ne!(w, super::mirror_scatter_split());
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter_held.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_hold_census_kernel_assembles() {
-		let w = super::mirror_scatter_hold_census();
-		assert_eq!(w[0], 0x0723_0203);
-		assert_ne!(w, super::mirror_scatter_reset());
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter_hold_census.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_reset_kernel_assembles() {
-		let w = super::mirror_scatter_reset();
-		assert_eq!(w[0], 0x0723_0203);
-		assert_ne!(w, super::mirror_scatter());
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter_reset.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_split_kernel_assembles() {
-		let w = super::mirror_scatter_split();
-		assert_eq!(w[0], 0x0723_0203);
-		assert_ne!(w, super::mirror_scatter_reset());
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter_split.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn scatter_counting_kernel_assembles() {
-		let w = super::mirror_scatter_counting();
-		assert_eq!(w[0], 0x0723_0203);
-		assert_ne!(w, super::mirror_scatter_reset());
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("mirror_scatter_counting.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-
-	#[test]
-	fn merge_kernel_assembles() {
-		let w = super::shadow_merge();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(std::path::Path::new(&dir).join("shadow_merge.spv"), bytes)
-				.unwrap();
-		}
-	}
-	#[test]
-	fn rgb_merge_kernel_assembles() {
-		let w = super::rgb_merge();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(std::path::Path::new(&dir).join("rgb_merge.spv"), bytes)
-				.unwrap();
-		}
-	}
-	#[test]
-	fn rgb_merge_up_kernel_assembles() {
-		let w = super::rgb_merge_up();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(std::path::Path::new(&dir).join("rgb_merge_up.spv"), bytes)
-				.unwrap();
-		}
-	}
-	#[test]
-	fn merge_many_kernel_assembles() {
-		let w = super::shadow_merge_many();
-		assert_eq!(w[0], 0x0723_0203);
-		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
-			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-			std::fs::write(
-				std::path::Path::new(&dir).join("shadow_merge_many.spv"),
-				bytes,
-			)
-			.unwrap();
-		}
-	}
-}
-
 /// Workgroup size of `detile`.
 pub const DETILE_LOCAL_SIZE: u32 = 64;
 /// Push-constant words of `detile` (112 bytes, under the guaranteed 128).
@@ -2795,7 +2531,7 @@ fn build_sharpen() -> Result<Vec<u32>, rspirv::dr::Error> {
 		[Operand::IdRef(yp), Operand::IdRef(ymax)],
 	)?;
 	let simg = b.load(img, None, src, None, [])?;
-	let mut fetch = |b: &mut Builder, px: Word, py: Word| -> Result<Word, rspirv::dr::Error> {
+	let fetch = |b: &mut Builder, px: Word, py: Word| -> Result<Word, rspirv::dr::Error> {
 		let at = b.composite_construct(v2i, None, [px, py])?;
 		b.image_read(v4f, None, simg, at, None, [])
 	};
@@ -2861,4 +2597,268 @@ fn build_sharpen() -> Result<Vec<u32>, rspirv::dr::Error> {
 		[SHARPEN_LOCAL, SHARPEN_LOCAL, 1],
 	);
 	Ok(b.module().assemble())
+}
+
+#[cfg(test)]
+mod tests {
+	#[test]
+	fn sharpen_kernel_assembles() {
+		let w = super::sharpen();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(std::path::Path::new(&dir).join("sharpen.spv"), bytes)
+				.unwrap();
+		}
+	}
+
+	#[test]
+	fn detile_kernel_assembles() {
+		let w = super::detile();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(std::path::Path::new(&dir).join("detile.spv"), bytes)
+				.unwrap();
+		}
+	}
+
+	#[test]
+	fn timestamp_many_kernel_assembles() {
+		let w = super::timestamp_store_many();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("timestamp_store_many.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn timestamp_kernel_assembles() {
+		let w = super::timestamp_store();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("timestamp_store.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn gather_kernel_assembles() {
+		let w = super::mirror_gather();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(std::path::Path::new(&dir).join("mirror_gather.spv"), bytes)
+				.unwrap();
+		}
+	}
+
+	#[test]
+	fn zero_store_kernel_assembles() {
+		let w = super::zero_store();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(std::path::Path::new(&dir).join("zero_store.spv"), bytes)
+				.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_kernel_assembles() {
+		let w = super::mirror_scatter();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_variants_assemble() {
+		let all = [
+			("mirror_scatter_reset", super::mirror_scatter_reset()),
+			("mirror_scatter_counting", super::mirror_scatter_counting()),
+			(
+				"mirror_scatter_hold_census",
+				super::mirror_scatter_hold_census(),
+			),
+			("mirror_scatter_split", super::mirror_scatter_split()),
+			("mirror_scatter_held", super::mirror_scatter_held()),
+		];
+		for (name, w) in all {
+			assert_eq!(w[0], 0x0723_0203);
+			if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+				let bytes: Vec<u8> =
+					w.iter().flat_map(|x| x.to_le_bytes()).collect();
+				std::fs::write(
+					std::path::Path::new(&dir).join(format!("{name}.spv")),
+					bytes,
+				)
+				.unwrap();
+			}
+		}
+	}
+
+	#[test]
+	fn scatter_same_skip_kernel_assembles() {
+		let w = super::mirror_scatter_same_skip();
+		assert_eq!(w[0], 0x0723_0203);
+		assert_ne!(w, super::mirror_scatter_same_census());
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter_same_skip.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_same_census_kernel_assembles() {
+		let w = super::mirror_scatter_same_census();
+		assert_eq!(w[0], 0x0723_0203);
+		assert_ne!(w, super::mirror_scatter_reset());
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter_same_census.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_held_kernel_assembles() {
+		let w = super::mirror_scatter_held();
+		assert_eq!(w[0], 0x0723_0203);
+		assert_ne!(w, super::mirror_scatter_split());
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter_held.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_hold_census_kernel_assembles() {
+		let w = super::mirror_scatter_hold_census();
+		assert_eq!(w[0], 0x0723_0203);
+		assert_ne!(w, super::mirror_scatter_reset());
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter_hold_census.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_reset_kernel_assembles() {
+		let w = super::mirror_scatter_reset();
+		assert_eq!(w[0], 0x0723_0203);
+		assert_ne!(w, super::mirror_scatter());
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter_reset.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_split_kernel_assembles() {
+		let w = super::mirror_scatter_split();
+		assert_eq!(w[0], 0x0723_0203);
+		assert_ne!(w, super::mirror_scatter_reset());
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter_split.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn scatter_counting_kernel_assembles() {
+		let w = super::mirror_scatter_counting();
+		assert_eq!(w[0], 0x0723_0203);
+		assert_ne!(w, super::mirror_scatter_reset());
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("mirror_scatter_counting.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn merge_kernel_assembles() {
+		let w = super::shadow_merge();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(std::path::Path::new(&dir).join("shadow_merge.spv"), bytes)
+				.unwrap();
+		}
+	}
+	#[test]
+	fn rgb_merge_kernel_assembles() {
+		let w = super::rgb_merge();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(std::path::Path::new(&dir).join("rgb_merge.spv"), bytes)
+				.unwrap();
+		}
+	}
+	#[test]
+	fn rgb_merge_up_kernel_assembles() {
+		let w = super::rgb_merge_up();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(std::path::Path::new(&dir).join("rgb_merge_up.spv"), bytes)
+				.unwrap();
+		}
+	}
+	#[test]
+	fn merge_many_kernel_assembles() {
+		let w = super::shadow_merge_many();
+		assert_eq!(w[0], 0x0723_0203);
+		if let Ok(dir) = std::env::var("RDNA_KERNEL_DUMP") {
+			let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+			std::fs::write(
+				std::path::Path::new(&dir).join("shadow_merge_many.spv"),
+				bytes,
+			)
+			.unwrap();
+		}
+	}
 }

@@ -5869,7 +5869,7 @@ impl Cp {
 			state: self.chunk_state(),
 			stack: self.ctx_stack.clone(),
 			markers: self.markers.clone(),
-			pred: self.pred.clone(),
+			pred: self.pred,
 			fence_pending: self.fence_pending,
 			began: Instant::now(),
 			ticks: 0,
@@ -6287,7 +6287,7 @@ impl Cp {
 			across,
 			stack: self.ctx_stack.clone(),
 			markers: self.markers.clone(),
-			pred: self.pred.clone(),
+			pred: self.pred,
 			fence_pending: self.fence_pending,
 			began: Instant::now(),
 		}));
@@ -9872,7 +9872,7 @@ impl Cp {
 		if super::exec::write_journal_on() {
 			super::exec::journal_write(
 				dst,
-				if daic { 4 } else { bytes as u64 },
+				if daic { 4 } else { bytes },
 				&self.name,
 				src,
 				u32::MAX,
@@ -9900,18 +9900,11 @@ impl Cp {
 					&& !daic
 					&& super::images::uniform_word(&[src as u32]).is_some();
 				if fill {
-					im.note_meta_writes_but_fill(
-						&[(dst, bytes as u64)],
-						dst,
-						bytes as u64,
-					);
+					im.note_meta_writes_but_fill(&[(dst, bytes)], dst, bytes);
 				} else {
-					im.note_meta_writes(&[(
-						dst,
-						if daic { 4 } else { bytes as u64 },
-					)]);
+					im.note_meta_writes(&[(dst, if daic { 4 } else { bytes })]);
 				}
-				im.note_overwrites(&[(dst, if daic { 4 } else { bytes as u64 })]);
+				im.note_overwrites(&[(dst, if daic { 4 } else { bytes })]);
 				if fill {
 					im.note_meta_fill(dst, bytes, src as u32);
 				}

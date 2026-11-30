@@ -502,7 +502,7 @@ sysv! {
     fn sceGameUpdateCheck(req: i32, param: *const u64, result: *mut u64) -> i32 {
 	if param.is_null() || result.is_null() { return GAME_UPDATE_ERROR_INVALID_ARG; }
 	let size = *result;
-	if size < 16 || size > 0x400 { return GAME_UPDATE_ERROR_INVALID_SIZE; }
+	if !(16..=0x400).contains(&size) { return GAME_UPDATE_ERROR_INVALID_SIZE; }
 	std::ptr::write_bytes(result as *mut u8, 0, size as usize);
 	*result = size;
 	stub_log("sceGameUpdateCheck (offline: no update found)", 0);

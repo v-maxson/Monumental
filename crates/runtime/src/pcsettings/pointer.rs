@@ -840,7 +840,7 @@ fn jump_to(s: &mut State, t: &uistate::Tree, found: &[u64], item: u64, click: bo
 	let (tx, ty) = center(tb);
 	let near = found
 		.iter()
-		.filter_map(|&f| uistate::bounds(t, f).map(|r| center(r)))
+		.filter_map(|&f| uistate::bounds(t, f).map(center))
 		.min_by(|a, b| {
 			((a.0 - tx).powi(2) + (a.1 - ty).powi(2))
 				.total_cmp(&((b.0 - tx).powi(2) + (b.1 - ty).powi(2)))

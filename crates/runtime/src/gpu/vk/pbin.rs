@@ -499,7 +499,7 @@ impl Fns {
 			p_binaries: handles.as_mut_ptr(),
 		};
 		let r = unsafe { (self.create)(self.device, &ci, std::ptr::null(), &mut hi) };
-		if r != vk::Result::SUCCESS || handles.iter().any(|&h| h == 0) {
+		if r != vk::Result::SUCCESS || handles.contains(&0) {
 			for &h in handles.iter().filter(|&&h| h != 0) {
 				unsafe { (self.destroy)(self.device, h, std::ptr::null()) };
 			}

@@ -404,7 +404,7 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 	let dump_all = std::env::var("DS_DUMP_ALL").ok().as_deref() == Some("1");
 	let dump_v: Vec<usize> = std::env::var("DS_DUMP_V")
 		.map(|l| {
-			l.split(|c| c == ';' || c == ' ')
+			l.split([';', ' '])
 				.filter_map(|x| {
 					x.trim().trim_start_matches('v').parse::<usize>().ok()
 				})
@@ -734,7 +734,7 @@ fn compare_dump(addr: u64, pc: u32, g: [u32; 3], regs: &Dump, lanes: usize) {
 		);
 		// `DS_DUMP_V=<vgpr>[;<vgpr>...]`: those VGPRs of the wave's lanes as well.
 		if let Ok(list) = std::env::var("DS_DUMP_V") {
-			for r in list.split(|c| c == ';' || c == ' ').filter_map(|x| {
+			for r in list.split([';', ' ']).filter_map(|x| {
 				x.trim().trim_start_matches('v').parse::<usize>().ok()
 			}) {
 				if let Some(vals) = v.get(r) {

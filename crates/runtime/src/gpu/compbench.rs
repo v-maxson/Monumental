@@ -222,7 +222,7 @@ fn guess_report(src: &dsconfig::zar::Source) -> i32 {
 										))
 										.or_default() += 1;
 								}
-								*a = b.clone();
+								*a = *b;
 							}
 							(
 								ResSpec::Image {
@@ -380,7 +380,7 @@ fn guess_report(src: &dsconfig::zar::Source) -> i32 {
 									ResSpec::Buffer { .. }
 								)
 							) {
-								*a = b.clone();
+								*a = *b;
 							}
 						}
 					}
@@ -2099,7 +2099,7 @@ pub fn run(args: &[String], src: &dsconfig::zar::Source) -> i32 {
 				for (r, l) in spec.resources.iter_mut().zip(learned.iter()) {
 					if matches!(r, rdna::translate::ResSpec::Buffer { format, .. } if *format == rdna::translate::FORMAT_RT)
 					{
-						*r = l.clone();
+						*r = *l;
 					}
 				}
 			}

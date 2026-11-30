@@ -557,7 +557,7 @@ pub const GFX10_SW_64K_R_X_1xaa_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 78, 40, 0],
 	[3, 7, 79, 41, 0],
 ];
-pub const GFX10_SW_64K_R_X_2xaa_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_R_X_2XAA_PATINFO: &[[u16; 5]] = &[
 	[2, 5, 1, 99, 0],
 	[2, 1, 2, 100, 0],
 	[2, 2, 3, 101, 0],
@@ -594,7 +594,7 @@ pub const GFX10_SW_64K_R_X_2xaa_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 79, 117, 0],
 	[3, 7, 115, 41, 0],
 ];
-pub const GFX10_SW_64K_R_X_4xaa_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_R_X_4XAA_PATINFO: &[[u16; 5]] = &[
 	[2, 5, 1, 118, 0],
 	[2, 1, 2, 119, 0],
 	[2, 2, 3, 120, 0],
@@ -631,7 +631,7 @@ pub const GFX10_SW_64K_R_X_4xaa_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 121, 117, 0],
 	[3, 7, 122, 41, 0],
 ];
-pub const GFX10_SW_64K_R_X_8xaa_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_R_X_8XAA_PATINFO: &[[u16; 5]] = &[
 	[2, 5, 1, 134, 0],
 	[2, 1, 2, 135, 0],
 	[2, 2, 3, 135, 0],
@@ -705,7 +705,7 @@ pub const GFX10_SW_64K_Z_X_1xaa_PATINFO: &[[u16; 5]] = &[
 	[3, 11, 78, 40, 0],
 	[3, 7, 79, 41, 0],
 ];
-pub const GFX10_SW_64K_Z_X_2xaa_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_Z_X_2XAA_PATINFO: &[[u16; 5]] = &[
 	[1, 13, 80, 42, 0],
 	[1, 14, 3, 3, 0],
 	[2, 15, 3, 43, 0],
@@ -742,7 +742,7 @@ pub const GFX10_SW_64K_Z_X_2xaa_PATINFO: &[[u16; 5]] = &[
 	[3, 16, 79, 41, 0],
 	[3, 17, 89, 61, 0],
 ];
-pub const GFX10_SW_64K_Z_X_4xaa_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_Z_X_4XAA_PATINFO: &[[u16; 5]] = &[
 	[1, 18, 3, 3, 0],
 	[2, 19, 90, 62, 0],
 	[2, 20, 3, 63, 0],
@@ -779,7 +779,7 @@ pub const GFX10_SW_64K_Z_X_4xaa_PATINFO: &[[u16; 5]] = &[
 	[3, 21, 99, 82, 0],
 	[3, 22, 100, 82, 0],
 ];
-pub const GFX10_SW_64K_Z_X_8xaa_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_Z_X_8XAA_PATINFO: &[[u16; 5]] = &[
 	[2, 23, 3, 43, 0],
 	[2, 24, 3, 63, 0],
 	[2, 25, 3, 83, 0],
@@ -2042,7 +2042,7 @@ pub const GFX10_SW_64K_D_X_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 268, 14, 0],
 	[3, 7, 269, 15, 0],
 ];
-pub const GFX10_SW_64K_R_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_R_X_1XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 0, 347, 193, 0],
 	[2, 1, 348, 366, 0],
 	[2, 39, 349, 195, 0],
@@ -2119,7 +2119,7 @@ pub const GFX10_SW_64K_R_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 318, 413, 0],
 	[3, 7, 324, 414, 0],
 ];
-pub const GFX10_SW_64K_R_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_R_X_2XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 0, 424, 526, 0],
 	[3, 1, 348, 527, 0],
 	[3, 39, 358, 528, 0],
@@ -2196,7 +2196,7 @@ pub const GFX10_SW_64K_R_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 324, 732, 0],
 	[3, 7, 429, 414, 0],
 ];
-pub const GFX10_SW_64K_R_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_R_X_4XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 0, 347, 566, 0],
 	[3, 1, 348, 733, 0],
 	[3, 39, 349, 568, 0],
@@ -2273,7 +2273,7 @@ pub const GFX10_SW_64K_R_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 440, 732, 0],
 	[3, 7, 441, 414, 0],
 ];
-pub const GFX10_SW_64K_R_X_8xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_R_X_8XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 0, 424, 619, 0],
 	[3, 1, 348, 620, 0],
 	[3, 39, 358, 621, 0],
@@ -2350,7 +2350,7 @@ pub const GFX10_SW_64K_R_X_8xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 457, 732, 0],
 	[3, 7, 458, 414, 0],
 ];
-pub const GFX10_SW_64K_Z_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_Z_X_1XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 8, 347, 193, 0],
 	[2, 9, 348, 366, 0],
 	[2, 10, 349, 195, 0],
@@ -2427,7 +2427,7 @@ pub const GFX10_SW_64K_Z_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 11, 318, 413, 0],
 	[3, 7, 324, 414, 0],
 ];
-pub const GFX10_SW_64K_Z_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_Z_X_2XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 13, 357, 415, 0],
 	[2, 14, 349, 195, 0],
 	[3, 15, 358, 263, 0],
@@ -2504,7 +2504,7 @@ pub const GFX10_SW_64K_Z_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 16, 324, 414, 0],
 	[3, 17, 367, 414, 0],
 ];
-pub const GFX10_SW_64K_Z_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_Z_X_4XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 18, 349, 195, 0],
 	[3, 19, 349, 447, 0],
 	[3, 20, 349, 448, 0],
@@ -2581,7 +2581,7 @@ pub const GFX10_SW_64K_Z_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 21, 376, 414, 0],
 	[3, 22, 377, 414, 0],
 ];
-pub const GFX10_SW_64K_Z_X_8xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_64_K_Z_X_8XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 23, 358, 263, 0],
 	[3, 24, 349, 448, 0],
 	[3, 25, 358, 332, 0],
@@ -2966,7 +2966,7 @@ pub const GFX10_SW_64K_D3_X_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[4, 37, 508, 841, 0],
 	[4, 38, 509, 841, 0],
 ];
-pub const GFX10_SW_VAR_R_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_R_X_1XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 0, 270, 183, 0],
 	[2, 1, 271, 184, 0],
 	[2, 39, 272, 185, 0],
@@ -3043,7 +3043,7 @@ pub const GFX10_SW_VAR_R_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 311, 253, 43],
 	[3, 7, 311, 254, 44],
 ];
-pub const GFX10_SW_VAR_R_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_R_X_2XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 0, 403, 516, 0],
 	[3, 1, 271, 517, 0],
 	[3, 39, 313, 518, 0],
@@ -3120,7 +3120,7 @@ pub const GFX10_SW_VAR_R_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 318, 555, 157],
 	[3, 7, 318, 290, 158],
 ];
-pub const GFX10_SW_VAR_R_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_R_X_4XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 0, 270, 556, 0],
 	[3, 1, 271, 557, 0],
 	[3, 39, 272, 558, 0],
@@ -3197,7 +3197,7 @@ pub const GFX10_SW_VAR_R_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 324, 327, 203],
 	[3, 7, 324, 328, 204],
 ];
-pub const GFX10_SW_VAR_R_X_8xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_R_X_8XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 0, 407, 610, 0],
 	[3, 1, 408, 611, 0],
 	[3, 39, 409, 612, 0],
@@ -3274,7 +3274,7 @@ pub const GFX10_SW_VAR_R_X_8xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 6, 346, 667, 232],
 	[3, 7, 344, 668, 204],
 ];
-pub const GFX10_SW_VAR_Z_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_Z_X_1XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 8, 270, 183, 0],
 	[2, 9, 271, 184, 0],
 	[2, 10, 272, 185, 0],
@@ -3351,7 +3351,7 @@ pub const GFX10_SW_VAR_Z_X_1xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 11, 311, 253, 43],
 	[3, 7, 311, 254, 44],
 ];
-pub const GFX10_SW_VAR_Z_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_Z_X_2XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 13, 312, 255, 0],
 	[2, 14, 272, 185, 0],
 	[3, 15, 313, 256, 0],
@@ -3428,7 +3428,7 @@ pub const GFX10_SW_VAR_Z_X_2xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 16, 318, 289, 69],
 	[3, 17, 318, 290, 65],
 ];
-pub const GFX10_SW_VAR_Z_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_Z_X_4XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[2, 18, 272, 185, 0],
 	[3, 19, 272, 291, 0],
 	[3, 20, 272, 292, 0],
@@ -3505,7 +3505,7 @@ pub const GFX10_SW_VAR_Z_X_4xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 21, 324, 327, 99],
 	[3, 22, 324, 328, 100],
 ];
-pub const GFX10_SW_VAR_Z_X_8xaa_RBPLUS_PATINFO: &[[u16; 5]] = &[
+pub const GFX10_SW_VAR_Z_X_8XAA_RBPLUS_PATINFO: &[[u16; 5]] = &[
 	[3, 23, 313, 256, 0],
 	[3, 24, 272, 292, 0],
 	[3, 25, 325, 292, 0],

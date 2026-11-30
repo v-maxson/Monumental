@@ -1100,7 +1100,12 @@ pub fn install_text_hooks(p: &mut crate::patch::Patcher, ranges: &[(u64, u64)]) 
 		v
 	});
 	for (i, off) in sites.into_iter().enumerate().take(hooks.len()) {
-		match p.hook(off, ranges, text_hook_entry as usize as u64, i as u32) {
+		match p.hook(
+			off,
+			ranges,
+			text_hook_entry as *const () as usize as u64,
+			i as u32,
+		) {
 			Ok(t) => crate::info!("text hook at eboot+{off:#x} (trampoline {t:#x})"),
 			Err(e) => crate::warn!("text hook at eboot+{off:#x}: {e}"),
 		}
@@ -1235,12 +1240,11 @@ unsafe fn eval_peek(expr: &str, regs: &[(&str, u64)]) -> Option<u64> {
 			let end = r.find(['+', '-', '*']).unwrap_or(r.len());
 			v = v.wrapping_add(u64::from_str_radix(&r[..end], 16).ok()?);
 			rest = &r[end..];
-		} else if let Some(r) = rest.strip_prefix('-') {
+		} else {
+			let r = rest.strip_prefix('-')?;
 			let end = r.find(['+', '-', '*']).unwrap_or(r.len());
 			v = v.wrapping_sub(u64::from_str_radix(&r[..end], 16).ok()?);
 			rest = &r[end..];
-		} else {
-			return None;
 		}
 	}
 	Some(v)

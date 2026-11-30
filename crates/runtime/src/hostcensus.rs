@@ -167,7 +167,7 @@ pub fn gpu_wrote(seq: u64, ranges: &crate::gpu::ranges::Ranges) {
 	// and the title poll them by design) are left out.
 	let v: Vec<(u64, u64)> = ranges
 		.iter()
-		.filter(|&(_, n)| n >= MIN_WINDOW && n <= MAX_WINDOW)
+		.filter(|&(_, n)| (MIN_WINDOW..=MAX_WINDOW).contains(&n))
 		.collect();
 	if v.is_empty() {
 		return;

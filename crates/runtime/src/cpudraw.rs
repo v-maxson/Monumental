@@ -614,7 +614,7 @@ fn census_status() -> String {
 	none.sort_by(|a, b| a.0.total_cmp(&b.0));
 	some.sort_by(|a, b| a.0.total_cmp(&b.0));
 	let mut kh: HashMap<u32, u64> = HashMap::new();
-	for (_, &(kl, _)) in kinds.iter() {
+	for &(kl, _) in kinds.values() {
 		*kh.entry(kl).or_insert(0) += 1;
 	}
 	let mut kh: Vec<(u32, u64)> = kh.into_iter().collect();

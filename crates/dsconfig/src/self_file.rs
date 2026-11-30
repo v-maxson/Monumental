@@ -104,7 +104,7 @@ pub fn to_elf(s: &[u8]) -> Result<Vec<u8>, String> {
 		.map_err(|_| bad("program header offset"))?;
 	let phentsize = u16_at(s, eh + 0x36).ok_or_else(|| bad("short ELF header"))? as usize;
 	let phnum = u16_at(s, eh + 0x38).ok_or_else(|| bad("short ELF header"))? as usize;
-	if phentsize != PHDR || phoff < 0x40 || phoff > 0x1000 {
+	if phentsize != PHDR || !(0x40..=0x1000).contains(&phoff) {
 		return Err(bad("unexpected program headers"));
 	}
 	let head_len = phoff + phnum * PHDR;

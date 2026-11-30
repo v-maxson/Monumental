@@ -1583,7 +1583,7 @@ pub fn first_translation(
 				))
 			})
 			.collect();
-		if made.iter().any(|m| *m == key) {
+		if made.contains(&key) {
 			MISSES[1].fetch_add(1, Ordering::Relaxed);
 		} else {
 			let n = MISSES[2].fetch_add(1, Ordering::Relaxed);

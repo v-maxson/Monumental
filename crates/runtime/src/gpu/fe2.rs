@@ -7268,9 +7268,7 @@ fn self_test() -> Result<String, String> {
 		if after[0] != before[0] + 1 || after[1] != before[1] + 5 || after[2] != before[2] {
 			return Err(format!("counters {before:?} -> {after:?}"));
 		}
-		Ok(format!(
-			"write-back self-test passed: 5 marked dwords of an imported page written back, 1019 left"
-		))
+		Ok("write-back self-test passed: 5 marked dwords of an imported page written back, 1019 left".to_string())
 	})();
 	unsafe { VirtualFree(h as _, 0, MEM_RELEASE) };
 	r
@@ -7464,7 +7462,7 @@ fn scatter_bench() -> Result<String, String> {
 							qp,
 							2 * r,
 						);
-						if k < 6 || k >= 9 {
+						if !(6..9).contains(&k) {
 							record_scatter(cmd, false);
 						} else {
 							let all = vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::MEMORY_WRITE).dst_access_mask(vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE);

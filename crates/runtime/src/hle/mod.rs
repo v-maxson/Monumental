@@ -344,7 +344,8 @@ pub fn unresolved_stub_code(index: u64) -> [u8; 24] {
 	c[10] = 0xFF;
 	c[11] = 0x25;
 	c[12..16].copy_from_slice(&0u32.to_le_bytes());
-	c[16..24].copy_from_slice(&(ds_unresolved_entry as usize as u64).to_le_bytes());
+	c[16..24]
+		.copy_from_slice(&(ds_unresolved_entry as *const () as usize as u64).to_le_bytes());
 	c
 }
 

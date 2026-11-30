@@ -506,7 +506,7 @@ fn drive(iterations: u32, ab: Option<(String, u64, u64)>, timeline: u32) {
 				} else {
 					format!("acb{q:#x}")
 				},
-				dw * 4 >> 10
+				(dw * 4) >> 10
 			)
 		})
 		.collect();

@@ -1715,67 +1715,69 @@ fn serve_holds(s: &Shared, process: HANDLE) {
 }
 
 unsafe fn answer_word(s: &Shared, process: HANDLE, page: u64) -> u64 {
-	let wa = page & !(64 * PAGE - 1);
-	let Some((w, _)) = bit(s, wa, false) else {
-		return 0;
-	};
-	let mut bits = w.load(Ordering::Acquire);
-	// (Held pages wait for their words.)
-	if let Some((hw, _)) = held_bit(s, wa) {
-		bits &= !hw.load(Ordering::Acquire);
-	}
-	let (alo, ahi) = (
-		s.arming[0].load(Ordering::Acquire),
-		s.arming[1].load(Ordering::Acquire),
-	);
-	if ahi > wa && alo < wa + 64 * PAGE {
-		for k in 0..64 {
-			let a = wa + k * PAGE;
-			if (alo..ahi).contains(&a) {
-				bits &= !(1u64 << k);
-			}
-		}
-	}
-	let mut done = 0u64;
-	let mut r = bits;
-	while r != 0 {
-		let b = r.trailing_zeros() as u64;
-		let run = (!(r >> b)).trailing_zeros().min(64 - b as u32) as u64;
-		let m = if run >= 64 {
-			u64::MAX
-		} else {
-			((1u64 << run) - 1) << b
+	unsafe {
+		let wa = page & !(64 * PAGE - 1);
+		let Some((w, _)) = bit(s, wa, false) else {
+			return 0;
 		};
-		r &= !m;
-		let mut old = 0u32;
-		if VirtualProtectEx(
-			process,
-			(wa + b * PAGE) as _,
-			(run * PAGE) as usize,
-			PAGE_READWRITE,
-			&mut old,
-		) != 0
-		{
-			done |= m;
-		} else {
-			for k in b..b + run {
-				if VirtualProtectEx(
-					process,
-					(wa + k * PAGE) as _,
-					PAGE as usize,
-					PAGE_READWRITE,
-					&mut old,
-				) != 0
-				{
-					done |= 1u64 << k;
+		let mut bits = w.load(Ordering::Acquire);
+		// (Held pages wait for their words.)
+		if let Some((hw, _)) = held_bit(s, wa) {
+			bits &= !hw.load(Ordering::Acquire);
+		}
+		let (alo, ahi) = (
+			s.arming[0].load(Ordering::Acquire),
+			s.arming[1].load(Ordering::Acquire),
+		);
+		if ahi > wa && alo < wa + 64 * PAGE {
+			for k in 0..64 {
+				let a = wa + k * PAGE;
+				if (alo..ahi).contains(&a) {
+					bits &= !(1u64 << k);
 				}
 			}
 		}
+		let mut done = 0u64;
+		let mut r = bits;
+		while r != 0 {
+			let b = r.trailing_zeros() as u64;
+			let run = (!(r >> b)).trailing_zeros().min(64 - b as u32) as u64;
+			let m = if run >= 64 {
+				u64::MAX
+			} else {
+				((1u64 << run) - 1) << b
+			};
+			r &= !m;
+			let mut old = 0u32;
+			if VirtualProtectEx(
+				process,
+				(wa + b * PAGE) as _,
+				(run * PAGE) as usize,
+				PAGE_READWRITE,
+				&mut old,
+			) != 0
+			{
+				done |= m;
+			} else {
+				for k in b..b + run {
+					if VirtualProtectEx(
+						process,
+						(wa + k * PAGE) as _,
+						PAGE as usize,
+						PAGE_READWRITE,
+						&mut old,
+					) != 0
+					{
+						done |= 1u64 << k;
+					}
+				}
+			}
+		}
+		if done != 0 {
+			w.fetch_and(!done, Ordering::AcqRel);
+		}
+		done.count_ones() as u64
 	}
-	if done != 0 {
-		w.fetch_and(!done, Ordering::AcqRel);
-	}
-	done.count_ones() as u64
 }
 
 /// Whether the debuggee's guest page at `addr` is committed and allows the
@@ -2305,11 +2307,11 @@ fn quote_arg(a: &str) -> String {
 			continue;
 		}
 		let n = if c == '"' { 2 * slashes + 1 } else { slashes };
-		s.extend(std::iter::repeat('\\').take(n));
+		s.extend(std::iter::repeat_n('\\', n));
 		s.push(c);
 		slashes = 0;
 	}
-	s.extend(std::iter::repeat('\\').take(2 * slashes));
+	s.extend(std::iter::repeat_n('\\', 2 * slashes));
 	s.push('"');
 	s
 }

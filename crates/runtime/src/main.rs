@@ -1005,16 +1005,37 @@ fn poll_control(path: &Path, offset: &mut u64) {
 						})
 				};
 				match (parts.next(), parts.next()) {
-                    (Some("fullscreen"), _) => Ok(gpu::vk::window::set_fullscreen(Some(true))),
-                    (Some("windowed"), _) => Ok(gpu::vk::window::set_fullscreen(Some(false))),
-                    (Some("toggle"), _) => Ok(gpu::vk::window::set_fullscreen(None)),
-                    (Some("exclusive"), _) => Ok(gpu::vk::window::set_window_mode(2)),
+                    (Some("fullscreen"), _) => {
+                        gpu::vk::window::set_fullscreen(Some(true));
+                        Ok(())
+                    },
+                    (Some("windowed"), _) => {
+                        gpu::vk::window::set_fullscreen(Some(false));
+                        Ok(())
+                    },
+                    (Some("toggle"), _) => {
+                        gpu::vk::window::set_fullscreen(None);
+                        Ok(())
+                    },
+                    (Some("exclusive"), _) => {
+                        gpu::vk::window::set_window_mode(2);
+                        Ok(())
+                    },
                     // `window background` / `window foreground`: what Alt+Tab away and back does
                     // (the window's own activation messages).
-                    (Some("background"), _) => Ok(gpu::vk::window::simulate_activation(false)),
-                    (Some("foreground"), _) => Ok(gpu::vk::window::simulate_activation(true)),
+                    (Some("background"), _) => {
+                        gpu::vk::window::simulate_activation(false);
+                        Ok(())
+                    },
+                    (Some("foreground"), _) => {
+                        gpu::vk::window::simulate_activation(true);
+                        Ok(())
+                    },
                     // `window displaychange`: what a monitor's mode change sends the window.
-                    (Some("displaychange"), _) => Ok(gpu::vk::window::simulate_display_change()),
+                    (Some("displaychange"), _) => {
+                        gpu::vk::window::simulate_display_change();
+                        Ok(())
+                    },
                     (Some("size"), Some(v)) if size(v).is_some() => {
                         let (w, h) = size(v).unwrap();
                         gpu::vk::window::set_client_size(w, h);

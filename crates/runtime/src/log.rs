@@ -62,7 +62,7 @@ pub fn tap_read(cursor: u64) -> (Vec<String>, u64) {
 }
 
 thread_local! {
-    static THREAD_NAME: RefCell<String> = RefCell::new(String::new());
+    static THREAD_NAME: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 pub fn init(path: &Path) -> std::io::Result<()> {

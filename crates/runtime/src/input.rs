@@ -656,11 +656,11 @@ pub fn rumble(left: u16, right: u16) {
 	let bits = XI_ON.load(Relaxed);
 	for i in 0..4u32 {
 		if bits & (1 << i) != 0 {
-			let mut v = XINPUT_VIBRATION {
+			let v = XINPUT_VIBRATION {
 				wLeftMotorSpeed: left,
 				wRightMotorSpeed: right,
 			};
-			unsafe { XInputSetState(i, &mut v) };
+			unsafe { XInputSetState(i, &v) };
 		}
 	}
 	crate::pspad::set_motors((left >> 8) as u8, (right >> 8) as u8);
@@ -1969,10 +1969,10 @@ pub fn pad_state() -> PadState {
 		st.buttons |= BTN_R2;
 	}
 	if st.buttons & BTN_L2 != 0 {
-		st.l2 = st.l2.max(255);
+		st.l2 = 255;
 	}
 	if st.buttons & BTN_R2 != 0 {
-		st.r2 = st.r2.max(255);
+		st.r2 = 255;
 	}
 	let cross = st.buttons & BTN_CROSS != 0;
 	if CROSS_HELD.swap(cross, Relaxed) != cross && cross {

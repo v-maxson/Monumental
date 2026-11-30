@@ -658,7 +658,7 @@ fn sop1(tr: &mut T, ins: &Inst, name: &str) -> R<()> {
 			// the SGPR data) plus its offset.
 			let (bl, bh) = tr.code_base()?;
 			let base = to64(tr, bl, bh)?;
-			let off_lo = tr.u(ins.pc as u32 + 4);
+			let off_lo = tr.u(ins.pc + 4);
 			let off_hi = tr.u(0);
 			let off = to64(tr, off_lo, off_hi)?;
 			let pc = e(tr.b.i_add(tr.t.u64, None, base, off))?;
@@ -1406,11 +1406,11 @@ fn uout(tr: &mut T, v: &V, x: Word) -> R<()> {
 					let sx = e(tr.b.bit_field_s_extract(u, None, x, z, kw))?;
 					let sxp = e(tr.b.shift_left_logical(u, None, sx, ko))?;
 					let low = tr.u(((1u64 << off) - 1) as u32);
-					let sxp_hi = {
+
+					{
 						let nl = e(tr.b.not(u, None, low))?;
 						e(tr.b.bitwise_and(u, None, sxp, nl))?
-					};
-					sxp_hi
+					}
 				}
 				_ => placed,
 			};

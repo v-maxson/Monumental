@@ -369,7 +369,7 @@ pub fn key_down(vk: u8, sided: Option<u8>) -> bool {
 	match vk {
 		0x1B => finish(None),
 		_ if list == List::Pad => {}
-		0x10 | 0x11 | 0x12 => {}
+		0x10..=0x12 => {}
 		_ => finish(Some((PromptInput::Key(vk), held_mods()))),
 	}
 	let _ = sided;
@@ -381,7 +381,7 @@ pub fn key_up(vk: u8, sided: Option<u8>) -> bool {
 	let Some(list) = capturing_list() else {
 		return false;
 	};
-	if list == List::Keys && matches!(vk, 0x10 | 0x11 | 0x12) {
+	if list == List::Keys && matches!(vk, 0x10..=0x12) {
 		let k = sided.unwrap_or(vk);
 		finish(Some((PromptInput::Key(k), 0)));
 	}

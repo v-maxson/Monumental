@@ -399,7 +399,7 @@ pub fn layout(
 	let p = pattern(sw, elem_log2)?;
 	// Thin block dimensions (1 sample): width takes the extra bit.
 	let log2_num = block_log2 - elem_log2;
-	let log2_w = (log2_num + 1) / 2;
+	let log2_w = log2_num.div_ceil(2);
 	let (bw, bh) = (1u32 << log2_w, 1u32 << (log2_num - log2_w));
 	let block = 1u64 << block_log2;
 	let levels = levels.max(1);
@@ -715,7 +715,7 @@ mod tests {
 					};
 					let size = l.size(2) as usize;
 					let full: Vec<u8> = (0..size)
-						.map(|i| (i * 2654435761usize >> 7) as u8)
+						.map(|i| ((i * 2654435761usize) >> 7) as u8)
 						.collect();
 					// (And a source that ends inside a block: zeros past it.)
 					for (mip, slice, cut) in (0..l.mips.len()).flat_map(|m| {
@@ -775,7 +775,7 @@ mod tests {
 		let srcs: Vec<Vec<u8>> = (0..12)
 			.map(|k| {
 				(0..size)
-					.map(|i| ((i + k) * 2654435761usize >> 7) as u8)
+					.map(|i| (((i + k) * 2654435761usize) >> 7) as u8)
 					.collect()
 			})
 			.collect();
@@ -843,7 +843,7 @@ mod tests {
 					};
 					let size = l.size() as usize;
 					let src: Vec<u8> = (0..size)
-						.map(|i| (i * 2654435761usize >> 9) as u8)
+						.map(|i| ((i * 2654435761usize) >> 9) as u8)
 						.collect();
 					let e = 1usize << el;
 					let mut want =

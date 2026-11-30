@@ -3202,8 +3202,8 @@ fn record_lod(
 	let info = match tr.image_tables.get(&r).copied() {
 		Some(pc) => {
 			let idx = table_index(tr, ins, pc)?;
-			let base = tr.u(super::lod_info_offset(&tr.plan)
-				+ super::IMAGE_TABLE_LEN * super::table_slot(&tr.plan, r));
+			let base = tr.u(super::lod_info_offset(tr.plan)
+				+ super::IMAGE_TABLE_LEN * super::table_slot(tr.plan, r));
 			let i = e(tr.b.i_add(u, None, base, idx))?;
 			let i = tr.sgpr_index(i)?;
 			tr.sgpr_raw(i)?
@@ -3849,7 +3849,7 @@ fn compare_texels(
 		*ck = e(tr.b.select(f, None, r, one, zero))?;
 	}
 	if gather {
-		return Ok(e(tr.b.composite_construct(tr.t.v4f, None, c))?);
+		return e(tr.b.composite_construct(tr.t.v4f, None, c));
 	}
 	// Weights of the footprint: gather order x = (i0,j1), y = (i1,j1),
 	// z = (i1,j0), w = (i0,j0).
@@ -3883,7 +3883,7 @@ fn compare_texels(
 	let r = e(tr.b.select(f, None, lin, bil, near))?;
 	let z = tr.f(0.0);
 	let one = tr.f(1.0);
-	Ok(e(tr.b.composite_construct(tr.t.v4f, None, [r, z, z, one]))?)
+	e(tr.b.composite_construct(tr.t.v4f, None, [r, z, z, one]))
 }
 
 // ---------------------------------------------------------------------------

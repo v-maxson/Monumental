@@ -2304,14 +2304,11 @@ fn atomic_result_reads(code: &[Inst]) -> BTreeSet<u32> {
 		}
 		let v = s - crate::OP_VGPR0;
 		for p in code[..i].iter().rev().take(32) {
-			match vgpr_def(p, v) {
-				Some(atomic) => {
-					if atomic {
-						out.insert(ins.pc);
-					}
-					break;
+			if let Some(atomic) = vgpr_def(p, v) {
+				if atomic {
+					out.insert(ins.pc);
 				}
-				None => {}
+				break;
 			}
 		}
 	}

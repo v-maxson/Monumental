@@ -140,7 +140,7 @@ macro_rules! bail {
 }
 
 fn rd<const N: usize>(b: &[u8], off: usize) -> Result<[u8; N]> {
-	match b.get(off..off.checked_add(N).unwrap_or(usize::MAX)) {
+	match b.get(off..off.saturating_add(N)) {
 		Some(s) => Ok(s.try_into().unwrap()),
 		None => bail!(
 			"read of {N} bytes at {off:#x} out of bounds (len {:#x})",

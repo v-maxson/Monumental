@@ -149,7 +149,7 @@ extern "sysv64" fn rtld_exit_callback() {
 }
 
 pub fn rtld_exit_fn() -> u64 {
-	rtld_exit_callback as usize as u64
+	rtld_exit_callback as *const () as usize as u64
 }
 
 sysv! {

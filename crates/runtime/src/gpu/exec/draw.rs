@@ -2766,9 +2766,9 @@ impl Exec {
 				continue;
 			};
 			if t.base == taa_base && (t.width, t.height) == r {
-				taa = Some(t.clone());
+				taa = Some(*t);
 			} else if (t.width, t.height) == (tw, th) && tile.is_none() {
-				tile = Some(t.clone());
+				tile = Some(*t);
 			}
 		}
 		let (Some(taa), Some(tile)) = (taa, tile) else {
@@ -4393,9 +4393,7 @@ impl Exec {
 									'g', hkey,
 								)
 								&& {
-									let ok = inline_ok(
-										frame as u64,
-									);
+									let ok = inline_ok(frame);
 									if !ok {
 										INLINE_STATS[2].fetch_add(1, Ordering::Relaxed);
 									}
@@ -4463,7 +4461,7 @@ impl Exec {
 						// this function, 2026-11-14.)
 						if inline_mark(false) {
 							inline_spent(
-								frame as u64,
+								frame,
 								t.elapsed().as_nanos() as u64,
 							);
 						}

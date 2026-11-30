@@ -460,7 +460,7 @@ pub fn note_present() {
 /// The frame-time windows' clause (`gpu::pacing::report_and_reset`): how many of the display's
 /// refreshes lay between the window's presents (even pacing: one count), counted afresh.
 pub fn window_clause() -> String {
-	let (c, _) = std::mem::replace(&mut *CADENCE.lock(), ([0; 9], None));
+	let (c, _) = std::mem::take(&mut *CADENCE.lock());
 	let total: u64 = c.iter().sum();
 	let Some(s) = snapshot().filter(|_| total > 0) else {
 		return String::new();

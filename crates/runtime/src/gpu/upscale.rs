@@ -1841,7 +1841,7 @@ fn process_created(pid: u32) -> Option<u64> {
 		let (mut c, mut e, mut k, mut u) = (z, z, z, z);
 		let ok = GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) != 0;
 		CloseHandle(h);
-		ok.then(|| ((c.dwHighDateTime as u64) << 32) | c.dwLowDateTime as u64)
+		ok.then_some(((c.dwHighDateTime as u64) << 32) | c.dwLowDateTime as u64)
 	}
 }
 

@@ -93,7 +93,6 @@ fn submit_bench(secs: u64) -> Result<(), String> {
 	for i in 0..n_allocs {
 		let r = if i % 2 == 0 {
 			c.device_buffer(1 << 20, vk::BufferUsageFlags::TRANSFER_DST)
-				.map(|(b, m)| (b, m))
 		} else {
 			c.host_buffer(1 << 20, vk::BufferUsageFlags::TRANSFER_SRC)
 				.map(|(b, m, _)| (b, m))

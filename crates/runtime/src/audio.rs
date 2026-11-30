@@ -396,8 +396,8 @@ fn add_frame(o: &mut [f32], och: usize, g: &[f32], gch: usize) {
 		}
 	} else if gch == 1 {
 		if och == 2 {
-			o[0] += g[0] * 0.7071;
-			o[1] += g[0] * 0.7071;
+			o[0] += g[0] * std::f32::consts::FRAC_1_SQRT_2;
+			o[1] += g[0] * std::f32::consts::FRAC_1_SQRT_2;
 		} else {
 			o[2] += g[0];
 		}

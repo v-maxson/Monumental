@@ -259,13 +259,13 @@ impl Renderer {
 						.zip(&self.pans)
 						.map(|(v, p)| {
 							v * p.get(2).copied().unwrap_or(0.0)
-								* 0.7071
+								* std::f32::consts::FRAC_1_SQRT_2
 						})
 						.sum::<f32>()
 			}
 		};
 		if left.abs() > 1e-6 {
-			0.7071 / left
+			std::f32::consts::FRAC_1_SQRT_2 / left
 		} else {
 			1.0
 		}
@@ -391,7 +391,7 @@ fn pan(layout: Layout, az: f32, el: f32) -> Vec<f32> {
 			let (mut a, mut g) = (a, 1.0f32);
 			if a.abs() > 90.0 {
 				a = a.signum() * (180.0 - a.abs());
-				g = 0.7071;
+				g = std::f32::consts::FRAC_1_SQRT_2;
 			}
 			// Within +-30 degrees between the speakers (tangent law), beyond at the
 			// speaker; the far channel at least -12 dB.

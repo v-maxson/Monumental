@@ -1167,8 +1167,8 @@ pub fn on_fault(addr: u64, write: bool) -> bool {
 			}
 			if traced(page) {
 				let rip = FAULT_RIP.with(|r| r.get());
-				let at = if rip >= crate::mem::GUEST_BASE
-					&& rip < crate::mem::GUEST_END
+				let at = if (crate::mem::GUEST_BASE..crate::mem::GUEST_END)
+					.contains(&rip)
 				{
 					crate::exception::describe_guest(rip)
 				} else {
@@ -2360,7 +2360,7 @@ fn back_in(m: &Mirror, base: u64, len: u64, count: &AtomicU64) -> Result<(), Str
 	 -> Result<(), String> {
 		let t = std::time::Instant::now();
 		loop {
-			match claim(&mut **g, a, b) {
+			match claim(g, a, b) {
 				Err(e) if e == SPARE_BUSY && t.elapsed() < SPARE_WAIT => {
 					parking_lot::MutexGuard::unlocked(g, || {
 						while SPARE_ALLOCATING.load(Ordering::Acquire)
@@ -4730,8 +4730,8 @@ fn baseline_snap(page: u64) {
 	unsafe { std::ptr::copy_nonoverlapping(page as *const u32, b.as_mut_ptr(), 1024) };
 	let mut g = BASE.lock();
 	let m = g.get_or_insert_with(Default::default);
-	if !m.contains_key(&page) {
-		m.insert(page, b);
+	if let std::collections::hash_map::Entry::Vacant(e) = m.entry(page) {
+		e.insert(b);
 		BASE_N.store(m.len() as u64, Ordering::Release);
 		OWN_STATS[O_BASE_SNAPS].fetch_add(1, Ordering::Relaxed);
 	}
@@ -5024,8 +5024,8 @@ fn release_dirty(page: u64, fault: bool) -> bool {
 				let rip = FAULT_RIP.with(|r| r.get());
 				let at = if !fault {
 					"explicit".to_string()
-				} else if rip >= crate::mem::GUEST_BASE
-					&& rip < crate::mem::GUEST_END
+				} else if (crate::mem::GUEST_BASE..crate::mem::GUEST_END)
+					.contains(&rip)
 				{
 					crate::exception::describe_guest(rip)
 				} else {

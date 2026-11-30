@@ -487,8 +487,8 @@ unsafe fn decode(
 	loop {
 		let mut pcm_f: Vec<f32> = Vec::new();
 		let mut channels = 0usize;
-		let used: usize;
-		match &mut inst.decoder {
+
+		let used: usize = match &mut inst.decoder {
 			Decoder::At9 { handle, info } => {
 				let sf = info.superframe_size as usize;
 				let n = info.frames_in_superframe as usize;
@@ -524,7 +524,7 @@ unsafe fn decode(
 					pos += u.max(0) as usize;
 					pcm_f.extend(pcm.iter().map(|&s| s as f32 / 32768.0));
 				}
-				used = sf;
+				sf
 			}
 			Decoder::At9Multi {
 				handles,
@@ -589,7 +589,7 @@ unsafe fn decode(
 						}
 					}
 				}
-				used = sf;
+				sf
 			}
 			Decoder::Mp3 { handle } => {
 				let rest = &input[o.consumed..];
@@ -619,7 +619,7 @@ unsafe fn decode(
 					break;
 				}
 				pcm_f.extend_from_slice(&pcm[..samples as usize * channels]);
-				used = info.frame_bytes as usize;
+				info.frame_bytes as usize
 			}
 			Decoder::None => {
 				if inst.codec == CODEC_AAC || inst.codec == CODEC_OPUS {
@@ -659,7 +659,7 @@ unsafe fn decode(
 				}
 				break;
 			}
-		}
+		};
 		o.consumed += used;
 		o.frames += 1;
 		// Gapless: drop leading skip samples, stop at the declared total.

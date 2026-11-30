@@ -2369,7 +2369,7 @@ struct CsTmpl {
 const CS_TMPL_SLOTS: usize = 2048;
 
 thread_local! {
-    static CS_TMPLS: std::cell::RefCell<Vec<CsTmpl>> = std::cell::RefCell::new(Vec::new());
+    static CS_TMPLS: std::cell::RefCell<Vec<CsTmpl>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Entries per set of the stage template tables (`CsTmpl`, `PsTmpl`, `NggTmpl`): a program's
@@ -3239,7 +3239,7 @@ struct PsTmpl {
 const PS_TMPL_SLOTS: usize = 2048;
 
 thread_local! {
-    static PS_TMPLS: std::cell::RefCell<Vec<PsTmpl>> = std::cell::RefCell::new(Vec::new());
+    static PS_TMPLS: std::cell::RefCell<Vec<PsTmpl>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn prepare_ps_r2<R: RegRead + ?Sized>(cp: &R) -> Result<Prepared, String> {
@@ -3767,7 +3767,7 @@ struct NggTmpl {
 const NGG_TMPL_SLOTS: usize = 2048;
 
 thread_local! {
-    static NGG_TMPLS: std::cell::RefCell<Vec<NggTmpl>> = std::cell::RefCell::new(Vec::new());
+    static NGG_TMPLS: std::cell::RefCell<Vec<NggTmpl>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn prepare_ngg_r2<R: RegRead + ?Sized>(cp: &R) -> Result<Prepared, String> {
@@ -4650,17 +4650,15 @@ fn translate_kept(
 			.and_then(|v| v.parse().ok())
 			.unwrap_or(0)
 	});
-	if stats >= 2 {
-		if super::capture::save_program(addr).is_some() {
-			if let Some(dir) = crate::run_dir() {
-				let bytes: Vec<u8> =
-					out.spirv.iter().flat_map(|w| w.to_le_bytes()).collect();
-				let _ = std::fs::write(
-					dir.join("shaders")
-						.join(format!("{addr:012x}-{spec_hash:016x}.spv")),
-					bytes,
-				);
-			}
+	if stats >= 2 && super::capture::save_program(addr).is_some() {
+		if let Some(dir) = crate::run_dir() {
+			let bytes: Vec<u8> =
+				out.spirv.iter().flat_map(|w| w.to_le_bytes()).collect();
+			let _ = std::fs::write(
+				dir.join("shaders")
+					.join(format!("{addr:012x}-{spec_hash:016x}.spv")),
+				bytes,
+			);
 		}
 	}
 	// (A program's further specs: which fields split its pipelines.)
@@ -4982,9 +4980,11 @@ pub(crate) fn guess_compute_spec(
 	let fmt = format_resources(insts, plan);
 	let user_sgprs = ((rsrc2 >> 1) & 0x1F).min(16) as u16;
 	let plan_key = code_hash ^ (user_sgprs as u64) << 48;
-	let cmp = super::tune::cmp_emulate()
-		.then(|| compare_images(plan_key, insts, plan))
-		.unwrap_or(0);
+	let cmp = if super::tune::cmp_emulate() {
+		compare_images(plan_key, insts, plan)
+	} else {
+		0
+	};
 	let resources = plan
 		.resources
 		.iter()
@@ -5661,7 +5661,7 @@ struct PlanRec {
 const PLAN_REC_SLOTS: usize = 2048;
 
 thread_local! {
-    static PLAN_RECS: std::cell::RefCell<Vec<PlanRec>> = std::cell::RefCell::new(Vec::new());
+    static PLAN_RECS: std::cell::RefCell<Vec<PlanRec>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn plan_rec_slot(key: u64) -> usize {
@@ -5893,7 +5893,7 @@ fn prepare(
 							addr,
 							i,
 							v.format as u16,
-							v.dst_sel as u16,
+							v.dst_sel,
 						);
 					}
 					// (Specialized while its program and resource see one

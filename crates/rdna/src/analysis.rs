@@ -14,6 +14,10 @@ use std::collections::{BTreeSet, HashSet, VecDeque};
 
 /// Source of a 64-bit pointer used by scalar loads.
 #[derive(Clone, Debug, Eq, Hash)]
+#[expect(
+	clippy::derived_hash_with_manual_eq,
+	reason = "`eq` is the derived structural equality, reordered only for speed"
+)]
 pub enum Ptr {
 	/// User-data SGPR pair (lo index).
 	User(u16),

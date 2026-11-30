@@ -498,7 +498,7 @@ pub fn watch_note(what: impl FnOnce() -> String, base: u64, size: u64) {
 	}
 	// (`DS_WATCH_FROM=<flip>`: from that flip on, past a boot's loads.)
 	static FROM: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-	if (super::FRAMES.load(Ordering::Relaxed) as u64)
+	if super::FRAMES.load(Ordering::Relaxed)
 		< *FROM.get_or_init(|| {
 			std::env::var("DS_WATCH_FROM")
 				.ok()
@@ -2999,7 +2999,7 @@ fn audit_mirror(buf: vk::Buffer, ptr: *mut u8, round: u64, cpu: &dyn Fn(u64) -> 
 				})
 				.is_ok();
 				if ok {
-					let first_dw = (at / 4) as usize;
+					let first_dw = at / 4;
 					fams.iter()
 						.enumerate()
 						.filter(|(_, (_, mb))| mb.is_some())
@@ -9403,19 +9403,18 @@ fn flush_site_lines(flips: u64) -> String {
 			m.iter().filter(|(k, _)| k.2 == gfx).collect();
 		v.sort_by(|a, b| b.1[1].cmp(&a.1[1]));
 		let total: u64 = v.iter().map(|x| x.1[1]).sum();
-		let parts: Vec<String> = v
-			.iter()
-			.take(12)
-			.map(|((f, l, _), x)| {
-				let file = f.rsplit(|c| c == '/' || c == '\\').next().unwrap_or(f);
-				format!(
-					"{file}:{l} {:.2} ms ({:.1}, {:.0} us each)",
-					per(x[1]) / 1e6,
-					per(x[0]),
-					x[1] as f64 / x[0].max(1) as f64 / 1000.0
-				)
-			})
-			.collect();
+		let parts: Vec<String> =
+			v.iter().take(12)
+				.map(|((f, l, _), x)| {
+					let file = f.rsplit(['/', '\\']).next().unwrap_or(f);
+					format!(
+						"{file}:{l} {:.2} ms ({:.1}, {:.0} us each)",
+						per(x[1]) / 1e6,
+						per(x[0]),
+						x[1] as f64 / x[0].max(1) as f64 / 1000.0
+					)
+				})
+				.collect();
 		let who = if gfx {
 			"graphics command processor"
 		} else {
@@ -12501,11 +12500,11 @@ pub(crate) fn image_hazards(stages: &[&Prepared], v: &mut Vec<super::images::Ima
 	}
 	if !missed {
 		let pending = if super::tune::pending_set() {
-			super::images::pending_hit(&v)
+			super::images::pending_hit(v)
 		} else {
 			super::images::any_pending()
 				&& super::images::with(|im| {
-					im.clears_pending(&v) || im.overwrites_pending(&v)
+					im.clears_pending(v) || im.overwrites_pending(v)
 				})
 		} || super::images::block_copies_possible(v)
 			|| (super::tune::depth_views() && super::images::depth_copies_possible(v));
@@ -13075,7 +13074,7 @@ pub(super) fn ballast_progs() -> &'static [u64] {
 	P.get_or_init(|| {
 		std::env::var("DS_BALLAST_PROGS")
 			.map(|v| {
-				v.split(|c: char| c == ';' || c == ':' || c == '+' || c == ' ')
+				v.split([';', ':', '+', ' '])
 					.filter_map(|x| {
 						u64::from_str_radix(
 							x.trim().trim_start_matches("0x"),
@@ -13990,12 +13989,7 @@ fn cs_cpu_lines() -> String {
 	let n_main = main.len();
 	let indirect: Vec<&(&(u64, usize), &[u64; 5])> =
 		v.iter().filter(|x| x.0.1 == 3).take(10).collect();
-	for (i, ((a, kind), x)) in
-		v.iter().take(16)
-			.chain(main.into_iter())
-			.chain(indirect.into_iter())
-			.enumerate()
-	{
+	for (i, ((a, kind), x)) in v.iter().take(16).chain(main).chain(indirect).enumerate() {
 		if i == 16 {
 			s.push_str(
 				"    the graphics command processor's own dispatches by its time:\n",
@@ -17304,7 +17298,7 @@ fn join_census(first: &shaders::Found, first_sgpr: &[u32], p: &Prepared) {
 		// (A resource on a differing root, or one the analysis does not follow, gives its
 		// own info block.)
 		let o = info + per * i;
-		if matches!(slot, 8 | 9 | 10)
+		if matches!(slot, 8..=10)
 			&& block.len() == p.sgpr_data.len()
 			&& o + per <= block.len()
 		{
@@ -17316,7 +17310,7 @@ fn join_census(first: &shaders::Found, first_sgpr: &[u32], p: &Prepared) {
 			+ rdna::translate::ADDR_INFO_DWORDS * i as u32)
 			as usize;
 		let an = rdna::translate::ADDR_INFO_DWORDS as usize;
-		if matches!(slot, 8 | 9 | 10)
+		if matches!(slot, 8..=10)
 			&& block.len() == p.sgpr_data.len()
 			&& a + an <= block.len()
 		{
@@ -26463,7 +26457,7 @@ impl Exec {
 		};
 		self.submit_for("par");
 		// (Copies of its own: no claim decides them.)
-		let share = std::mem::replace(&mut self.fe2_run, (0, 0));
+		let share = std::mem::take(&mut self.fe2_run);
 		self.begin();
 		let mut ok = self.recording && !self.stopped;
 		if ok {
@@ -26538,7 +26532,7 @@ impl Exec {
 		// The batch being recorded ends the stretch's work (closed after it).
 		self.close_held();
 		// (Copies of its own: no claim of the stretch's share decides them.)
-		let share = std::mem::replace(&mut self.fe2_run, (0, 0));
+		let share = std::mem::take(&mut self.fe2_run);
 		self.begin();
 		let mut ok = self.recording && !self.stopped;
 		if ok {
@@ -29156,13 +29150,11 @@ impl Exec {
 		let t: Vec<Option<super::desc::Tsharp>> = TAA_RES
 			.iter()
 			.map(|&i| match p.resources.get(i) {
-				Some(Resolved::Image(t)) => Some(t.clone()),
+				Some(Resolved::Image(t)) => Some(*t),
 				_ => None,
 			})
 			.collect();
-		let [Some(tc), Some(td), Some(tv), Some(to)] =
-			[t[0].clone(), t[1].clone(), t[2].clone(), t[3].clone()]
-		else {
+		let [Some(tc), Some(td), Some(tv), Some(to)] = [t[0], t[1], t[2], t[3]] else {
 			static ONCE: std::sync::Once = std::sync::Once::new();
 			ONCE.call_once(|| {
 				crate::warn!(
@@ -31609,19 +31601,19 @@ impl Exec {
 						detail.unwrap_or_default()
 					);
 				}
-			} else if pred != p.sgpr_data || !notes {
-				if JOIN_STATS[10].fetch_add(1, Ordering::Relaxed) < 16 {
-					let at = pred
-						.iter()
-						.zip(p.sgpr_data.iter())
-						.position(|(a, b)| a != b);
-					crate::warn!(
-						"gpu[{}]: join check: cs {:#x} differs (first differing dword {at:?} of {}; notes the same: {notes})",
-						self.name,
-						p.addr,
-						pred.len()
-					);
-				}
+			} else if (pred != p.sgpr_data || !notes)
+				&& JOIN_STATS[10].fetch_add(1, Ordering::Relaxed) < 16
+			{
+				let at = pred
+					.iter()
+					.zip(p.sgpr_data.iter())
+					.position(|(a, b)| a != b);
+				crate::warn!(
+					"gpu[{}]: join check: cs {:#x} differs (first differing dword {at:?} of {}; notes the same: {notes})",
+					self.name,
+					p.addr,
+					pred.len()
+				);
 			}
 		}
 		if appended {

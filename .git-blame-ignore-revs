@@ -1,0 +1,5 @@
+# Formatting-only commits: `git blame` skips them (GitHub reads this file too; locally:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs).
+
+# Format the workspace: hard tabs 8 wide, 100 columns
+d1ff5122c9c31fd75fa7711779ac553ea6cf21d9

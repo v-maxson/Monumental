@@ -271,7 +271,7 @@ fn sided(wp: WPARAM, lp: LPARAM) -> Option<u8> {
 }
 
 fn set_key(wp: WPARAM, lp: LPARAM, down: bool) {
-	KEYS[(wp & 0xFF) as usize].store(down, Ordering::Relaxed);
+	KEYS[wp & 0xFF].store(down, Ordering::Relaxed);
 	if let Some(k) = sided(wp, lp) {
 		KEYS[k as usize].store(down, Ordering::Relaxed);
 		// The common key is down while either side is.
@@ -280,7 +280,7 @@ fn set_key(wp: WPARAM, lp: LPARAM, down: bool) {
 			0x11 => (0xA2, 0xA3),
 			_ => (0xA4, 0xA5),
 		};
-		KEYS[(wp & 0xFF) as usize].store(key_down(l) || key_down(r), Ordering::Relaxed);
+		KEYS[wp & 0xFF].store(key_down(l) || key_down(r), Ordering::Relaxed);
 	}
 }
 
@@ -941,7 +941,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 			if (lp >> 30) & 1 == 0
 				&& crate::pcsettings::bindings::key_down(wp as u8, sided(wp, lp))
 			{
-				if matches!(wp as u8, 0x10 | 0x11 | 0x12) {
+				if matches!(wp as u8, 0x10..=0x12) {
 					set_key(wp, lp, true);
 				}
 				return 0;

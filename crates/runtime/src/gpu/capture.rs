@@ -112,7 +112,7 @@ fn finish(c: Capture, dumps: bool) {
 		.filter(|&&a| save_program(a).is_some())
 		.count();
 	let tex = if dumps {
-		dump_textures(&dir, &c.textures)
+		dump_textures(dir, &c.textures)
 	} else {
 		0
 	};

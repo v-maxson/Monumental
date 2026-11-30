@@ -282,8 +282,8 @@ pub extern "sysv64" fn pool_hook(regs: *const u64, _arg: u32) {
 	POOL.store(want, Ordering::Relaxed);
 	crate::info!(
 		"vg pool: instance pool {cur} -> {want} instances ({} -> {} MiB)",
-		cur as u64 * 48 >> 20,
-		want as u64 * 48 >> 20
+		(cur as u64 * 48) >> 20,
+		(want as u64 * 48) >> 20
 	);
 }
 

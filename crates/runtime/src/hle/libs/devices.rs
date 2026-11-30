@@ -26,7 +26,7 @@ struct Port {
 /// Port types routed to the speakers (main, BGM, voice); the pad speaker and
 /// personal (headphone) ports are not routed yet.
 fn routed(kind: i32) -> bool {
-	matches!(kind, 0 | 1 | 2)
+	matches!(kind, 0..=2)
 }
 
 /// Converts one output buffer to stereo f32 at 48 kHz: S16 or float, mono,
@@ -45,7 +45,7 @@ unsafe fn to_stereo(p: &Port, ptr: *const u8) -> Vec<f32> {
 	};
 	let vol = |c: usize| p.volume[c.min(7)] as f32 / 32768.0;
 	let mut out = Vec::with_capacity(2 * frames);
-	const K: f32 = 0.7071;
+	const K: f32 = std::f32::consts::FRAC_1_SQRT_2;
 	for f in 0..frames {
 		let b = f * ch;
 		let (l, r) = match ch {

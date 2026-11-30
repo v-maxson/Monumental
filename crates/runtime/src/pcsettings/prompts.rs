@@ -288,7 +288,7 @@ fn keyboard_map(mut arts: Option<&mut BTreeMap<String, Art>>) -> HashMap<&'stati
 					.iter()
 					.all(|d| matches!(d, Some((PromptInput::Key(_), 0))))
 				{
-					let labels = dirs.clone().map(|d| match d {
+					let labels = dirs.map(|d| match d {
 						Some((PromptInput::Key(k), _)) => key_label(k),
 						_ => String::new(),
 					});

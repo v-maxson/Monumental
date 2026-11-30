@@ -568,7 +568,7 @@ fn vblank_thread() {
 				}
 				crate::gpu::FRAMES
 					.store(p.count, std::sync::atomic::Ordering::Relaxed);
-				crate::gpu::pacing::note_flip(p.count as u64, p.process_time);
+				crate::gpu::pacing::note_flip(p.count, p.process_time);
 				flipped = Some(p.count);
 				FLIP_CV.notify_all();
 			}
@@ -577,7 +577,7 @@ fn vblank_thread() {
 			}
 		}
 		if let Some(n) = flipped {
-			crate::gpu::timeline::flipped(n as u64);
+			crate::gpu::timeline::flipped(n);
 			// (The upscalers' contexts of earlier sizes or of one no longer chosen,
 			// issue #26: outside the display's lock, which the
 			// completion thread needs.)
@@ -594,7 +594,7 @@ fn vblank_thread() {
 			}
 			maybe_screenshot(&b, n);
 			crate::gpu::vk::framewatch::SHOWN_FLIP
-				.store(n as u64, std::sync::atomic::Ordering::Relaxed);
+				.store(n, std::sync::atomic::Ordering::Relaxed);
 			crate::displayclock::note_present();
 			present_buffer(&b);
 		}
@@ -634,7 +634,7 @@ pub fn submit_flip(handle: i32, index: i32, arg: i64) -> i32 {
 			ticket: 0,
 		});
 		QUEUED_FLIP.store(
-			p.count as u64 + p.pending.len() as u64,
+			p.count + p.pending.len() as u64,
 			std::sync::atomic::Ordering::Relaxed,
 		);
 		FLIP_READY.wake();
@@ -665,7 +665,7 @@ pub fn reserve_flip(handle: i32, index: i32, arg: i64) -> Result<u64, i32> {
 			ticket,
 		});
 		QUEUED_FLIP.store(
-			p.count as u64 + p.pending.len() as u64,
+			p.count + p.pending.len() as u64,
 			std::sync::atomic::Ordering::Relaxed,
 		);
 		Ok(ticket)

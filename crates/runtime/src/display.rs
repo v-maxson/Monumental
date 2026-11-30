@@ -10,8 +10,6 @@
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use windows_sys::Win32::Devices::Display::*;
-use windows_sys::Win32::Foundation::{LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 
 pub use dsconfig::display::{Mode, Monitor, current_mode, modes, monitors};

@@ -897,7 +897,8 @@ impl<'a, E: Env> Group<'a, E> {
 					let off = b & 63;
 					let wd = (b >> 16) & 0x7F;
 					let x = a >> off;
-					let r = if wd == 0 {
+
+					if wd == 0 {
 						0
 					} else if wd >= 64 {
 						x
@@ -909,8 +910,7 @@ impl<'a, E: Env> Group<'a, E> {
 						} else {
 							v
 						}
-					};
-					r
+					}
 				}
 				_ => return Err(format!("{:#x}: {name} not emulated", ins.pc)),
 			};
