@@ -27,1153 +27,225 @@ pub mod tune {
 
 	const UNSET: u64 = u64::MAX;
 
-	static ALL: [Tunable; 190] = [
-		Tunable {
-			name: "promises",
-			env: "DS_PROMISES",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lazy",
-			env: "DS_LAZY_BARRIERS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "shadow_min",
-			env: "DS_GPU_SHADOW_MIN",
-			default: 64 << 10,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "ring_vram",
-			env: "DS_RING_VRAM",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "snap_index",
-			env: "DS_SNAP_INDEX",
-			default: 4 << 20,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "ring_lo",
-			env: "DS_RING_LO",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "ring_hi",
-			env: "DS_RING_HI",
-			default: u64::MAX >> 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "shadow_keep",
-			env: "DS_SHADOW_KEEP",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "block_chain",
-			env: "DS_BLOCK_CHAIN",
-			default: 3,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "gpu_indirect",
-			env: "DS_GPU_INDIRECT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lazy_wait_submit",
-			env: "DS_LAZY_WAIT_SUBMIT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "slots",
-			env: "DS_GPU_SLOTS",
-			default: 4,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lod_stats",
-			env: "DS_LOD_STATS",
-			default: 3,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cmp_emulate",
-			env: "DS_CMP_EMULATE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "tex_waits",
-			env: "DS_TEX_WAITS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pre_max",
-			env: "DS_PRE_MAX",
-			default: 8 << 20,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "scratch_writes",
-			env: "DS_SCRATCH_WRITES",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "trace_sync",
-			env: "DS_TRACE_SYNC_N",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "homes",
-			env: "DS_HOMES",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "reg_vars",
-			env: "DS_REG_VARS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "map_ranges",
-			env: "DS_MAP_RANGES",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pre_cs",
-			env: "DS_PRE_CS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par",
-			env: "DS_PAR",
-			default: 1000,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pre_share",
-			env: "DS_PRE_SHARE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pending_set",
-			env: "DS_PENDING_SET",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "tex_scrub",
-			env: "DS_TEX_SCRUB",
-			default: 2,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pre_share_min",
-			env: "DS_PRE_SHARE_MIN",
-			default: 16384,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pre_share_mib",
-			env: "DS_PRE_SHARE_MIB",
-			default: 4096,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "submit_thread",
-			env: "DS_SUBMIT_THREAD",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "push_desc",
-			env: "DS_PUSH_DESC",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lean_regs",
-			env: "DS_LEAN_REGS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "span_cache",
-			env: "DS_SPAN_CACHE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fill_dma",
-			env: "DS_FILL_DMA",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lean_cmd",
-			env: "DS_LEAN_CMD",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "exact_big",
-			env: "DS_EXACT_BIG",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lean_notes",
-			env: "DS_LEAN_NOTES",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pre_keep",
-			env: "DS_PRE_KEEP",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "clean_pages",
-			env: "DS_CLEAN_PAGES",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "upload_parts",
-			env: "DS_UPLOAD_PARTS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cp_priority",
-			env: "DS_CP_PRIORITY",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cp_cpus",
-			env: "DS_CP_CPUS",
-			default: u64::MAX - 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "guest_cpus",
-			env: "DS_GUEST_CPUS",
-			default: u64::MAX - 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "push_partial",
-			env: "DS_PUSH_PARTIAL",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "per_lane",
-			env: "DS_PER_LANE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "copy_queue",
-			env: "DS_COPY_QUEUE_USE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "skip_read_waits",
-			env: "DS_SKIP_READ_WAITS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par_split",
-			env: "DS_PAR_SPLIT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par_weight",
-			env: "DS_PAR_WEIGHT",
-			default: 500,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "skip_barriers",
-			env: "DS_SKIP_BARRIERS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "exact_indirect",
-			env: "DS_EXACT_INDIRECT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "merge_barriers",
-			env: "DS_MERGE_BARRIERS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "feedback_exact",
-			env: "DS_FEEDBACK_EXACT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cp_classes",
-			env: "DS_CP_CLASSES",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "race_checks",
-			env: "DS_RACE_CHECKS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "data_snapshots",
-			env: "DS_DATA_SNAPSHOTS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "forward_copies",
-			env: "DS_FORWARD_COPIES",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "sync_cs",
-			env: "DS_SYNC_CS_ON",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par_min",
-			env: "DS_PAR_MIN",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "label_early",
-			env: "DS_LABEL_EARLY",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par_min_compute",
-			env: "DS_PAR_MIN_COMPUTE",
-			default: 192,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "chain_memo",
-			env: "DS_CHAIN_MEMO",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "wait_yields",
-			env: "DS_WAIT_YIELDS",
-			default: 800,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "timer_sleep",
-			env: "DS_TIMER_SLEEP",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cp_classes_acb",
-			env: "DS_CP_CLASSES_ACB",
-			default: 0x50,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "shadow_args",
-			env: "DS_SHADOW_ARGS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "skip_copies",
-			env: "DS_SKIP_COPIES",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "zero_fill_clears",
-			env: "DS_ZERO_FILL_CLEARS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "flip_async",
-			env: "DS_FLIP_ASYNC",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "wait_ahead",
-			env: "DS_WAIT_AHEAD",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "marks_unlocked",
-			env: "DS_MARKS_UNLOCKED",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lock_relief",
-			env: "DS_LOCK_RELIEF",
-			default: 3,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "prep_pool",
-			env: "DS_PREP_POOL",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "ww_probe",
-			env: "DS_WW_PROBE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cmdbuf_merge",
-			env: "DS_CMDBUF_MERGE",
-			default: 2,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par_spins",
-			env: "DS_PAR_SPINS",
-			default: 512,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "slots_gfx",
-			env: "DS_GPU_SLOTS_GFX",
-			default: 8,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "split_every",
-			env: "DS_SPLIT_EVERY",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "plan_check",
-			env: "DS_PLAN_CHECK",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "homes_watch",
-			env: "DS_HOMES_WATCH",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "image_homes",
-			env: "DS_IMAGE_HOMES",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "attachless_draws",
-			env: "DS_ATTACHLESS_DRAWS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "block_tails",
-			env: "DS_BLOCK_TAILS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "mip_views",
-			env: "DS_MIP_VIEWS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "compile_ahead",
-			env: "DS_COMPILE_AHEAD",
-			default: COMPILE_AHEAD_AUTO,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "label_latency",
-			env: "DS_LABEL_LATENCY",
-			default: 2000,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "precompile",
-			env: "DS_PRECOMPILE",
-			default: 2,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "precompile_workers",
-			env: "DS_PRECOMPILE_WORKERS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "depth_views",
-			env: "DS_DEPTH_VIEWS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pre_trust",
-			env: "DS_PRE_TRUST",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "draw_repeat",
-			env: "DS_DRAW_REPEAT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cpu_args_base",
-			env: "DS_CPU_ARGS_BASE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "sgpr_pc",
-			env: "DS_SGPR_PC",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fill_skip",
-			env: "DS_FILL_SKIP",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "image_evict",
-			env: "DS_IMAGE_EVICT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "vram_high",
-			env: "DS_VRAM_HIGH",
-			default: 85,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "vram_low",
-			env: "DS_VRAM_LOW",
-			default: 75,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "skip_cmds",
-			env: "DS_SKIP_CMDS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "xwait_skip",
-			env: "DS_XWAIT_SKIP",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "batch_cs",
-			env: "DS_BATCH_CS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "job_idle",
-			env: "DS_JOB_IDLE",
-			default: 50,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "job_sleep",
-			env: "DS_JOB_SLEEP",
-			default: 200,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "job_watch",
-			env: "DS_JOB_WATCH",
-			default: 2000,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "sgpr_ubo",
-			env: "DS_SGPR_UBO",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "power_optout",
-			env: "DS_POWER_OPTOUT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "flip_grid",
-			env: "DS_FLIP_GRID",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "present_fit",
-			env: "DS_PRESENT_FIT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "frame_cap",
-			env: "DS_FRAME_CAP",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "scrub_ms",
-			env: "DS_SCRUB_MS",
-			default: 10,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "skip_steps",
-			env: "DS_SKIP_STEPS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "stencil_export",
-			env: "DS_STENCIL_EXPORT",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "shadow_share_min",
-			env: "DS_SHADOW_SHARE_MIN",
-			default: 16384,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_runs",
-			env: "DS_PAST_RUNS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_drop",
-			env: "DS_PAST_DROP",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "acm_reverb",
-			env: "DS_ACM_REVERB",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "trace_waits",
-			env: "DS_TRACE_WAITS_N",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "plan_fast",
-			env: "DS_PLAN_FAST",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "async_particles",
-			env: "DS_ASYNC_PARTICLES",
-			default: 2,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "shadow_pre",
-			env: "DS_SHADOW_PRE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "home_read_min",
-			env: "DS_HOME_READ_MIN",
-			default: 1 << 20,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "shadow_max",
-			env: "DS_SHADOW_MAX",
-			default: 4 << 20,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "acb_cpus",
-			env: "DS_ACB_CPUS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "host_census",
-			env: "DS_HOST_CENSUS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "placement",
-			env: "DS_PLACEMENT",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "acb50_cpus",
-			env: "DS_ACB50_CPUS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "home_check_unlocked",
-			env: "DS_HOME_CHECK_UNLOCKED",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "home_check_win",
-			env: "DS_HOME_CHECK_WIN",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "gpu_chains",
-			env: "DS_GPU_CHAINS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "forward_earlier",
-			env: "DS_FORWARD_EARLIER",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "forward_held",
-			env: "DS_FORWARD_HELD",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_backoff",
-			env: "DS_PAST_BACKOFF",
-			default: 16,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "submit_coalesce",
-			env: "DS_SUBMIT_COALESCE",
-			default: 16,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_check",
-			env: "DS_PAST_CHECK",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_hot",
-			env: "DS_PAST_HOT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_conflict_hold",
-			env: "DS_PAST_CONFLICT_HOLD",
-			default: 600,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fe2_wide_pages",
-			env: "DS_FE2_WIDE_PAGES",
-			default: 64,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par_floor",
-			env: "DS_PAR_FLOOR",
-			default: 48,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fe2_cpw_close",
-			env: "DS_FE2_CPW_CLOSE",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fe2_cpw_waited",
-			env: "DS_FE2_CPW_WAITED",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "early_auto",
-			env: "DS_EARLY_AUTO",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "write_marks",
-			env: "DS_WRITE_MARKS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lod_late",
-			env: "DS_LOD_LATE",
-			default: 8,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lod_skip",
-			env: "DS_LOD_SKIP",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "gpu_detile",
-			env: "DS_GPU_DETILE",
-			default: 8,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "mark_touch",
-			env: "DS_MARK_TOUCH",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "upload_batch",
-			env: "DS_UPLOAD_BATCH",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "record_defer",
-			env: "DS_RECORD_DEFER",
-			default: 5,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fill_partial",
-			env: "DS_FILL_PARTIAL",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fe2_back_granule",
-			env: "DS_FE2_BACK_GRANULE",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "ballast_ns",
-			env: "DS_BALLAST_NS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "ballast_at",
-			env: "DS_BALLAST_AT",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "async_compute",
-			env: "DS_ASYNC_COMPUTE",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "vram_others",
-			env: "DS_VRAM_OTHERS",
-			default: 512,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "mirror_cold",
-			env: "DS_MIRROR_COLD",
-			default: 3600,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "buffer_delta",
-			env: "DS_BUFFER_DELTA",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lod_cs",
-			env: "DS_LOD_CS",
-			default: 8,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "tr_ballast",
-			env: "DS_TR_BALLAST",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "prep_memo",
-			env: "DS_PREP_MEMO",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "fe3_scan",
-			env: "DS_FE3_SCAN",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "uncapped",
-			env: "DS_UNCAPPED",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "cpw_lazy",
-			env: "DS_CPW_LAZY",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "wb_probe",
-			env: "DS_WB_PROBE",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "wb_probe_site",
-			env: "DS_WB_PROBE_SITE",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "unb_bound",
-			env: "DS_UNB_BOUND",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "kco",
-			env: "DS_KCO",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "r2",
-			env: "DS_R2",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_subs",
-			env: "DS_PAST_SUBS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "par_compute",
-			env: "DS_PAR_COMPUTE",
-			default: 1000,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "submit_fuse",
-			env: "DS_SUBMIT_FUSE",
-			default: 2,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "behind_quiet",
-			env: "DS_BEHIND_QUIET",
-			default: 2,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "behind_us",
-			env: "DS_BEHIND_US",
-			default: 300,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "async_gfx",
-			env: "DS_ASYNC_GFX",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "async_gfx_workers",
-			env: "DS_ASYNC_GFX_WORKERS",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "held_runs",
-			env: "DS_HELD_RUNS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "past_repair",
-			env: "DS_PAST_REPAIR",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "held_min",
-			env: "DS_HELD_MIN",
-			default: 192,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "async_gfx_inline",
-			env: "DS_ASYNC_GFX_INLINE",
-			default: 12,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "zk",
-			env: "DS_ZK",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "xq_pre_c",
-			env: "DS_XQ_PRE_C",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lean",
-			env: "DS_LEAN",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "lane",
-			env: "DS_LANE",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "join",
-			env: "DS_JOIN",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "copy_snap",
-			env: "DS_COPY_SNAP",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "headless_present",
-			env: "DS_HEADLESS_PRESENT",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pace_step",
-			env: "DS_PACE_STEP",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pace_smooth",
-			env: "DS_PACE_SMOOTH",
-			default: 8,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "pace_phys",
-			env: "DS_PACE_PHYS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "vrr",
-			env: "DS_VRR",
-			default: 2,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "tick_lead",
-			env: "DS_TICK_LEAD",
-			default: 0,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "layer_clears",
-			env: "DS_LAYER_CLEARS",
-			default: 1,
-			value: AtomicU64::new(UNSET),
-		},
-		Tunable {
-			name: "arm_inline_max",
-			env: "DS_ARM_INLINE_MAX",
-			default: 1024,
-			value: AtomicU64::new(UNSET),
-		},
-	];
+	/// The switches: each line declares one (`Id::<name>`, its variable, its default), so
+	/// the table and the names `get` takes cannot disagree.
+	macro_rules! tunables {
+		($($id:ident, $env:literal, $default:expr;)*) => {
+			#[allow(non_camel_case_types)]
+			#[derive(Clone, Copy)]
+			enum Id {
+				$($id),*
+			}
+
+			static ALL: [Tunable; [$(stringify!($id)),*].len()] = [$(Tunable {
+				name: stringify!($id),
+				env: $env,
+				default: $default,
+				value: AtomicU64::new(UNSET),
+			}),*];
+		};
+	}
+
+	tunables! {
+		promises, "DS_PROMISES", 1;
+		lazy, "DS_LAZY_BARRIERS", 1;
+		shadow_min, "DS_GPU_SHADOW_MIN", 64 << 10;
+		ring_vram, "DS_RING_VRAM", 1;
+		snap_index, "DS_SNAP_INDEX", 4 << 20;
+		ring_lo, "DS_RING_LO", 0;
+		ring_hi, "DS_RING_HI", u64::MAX >> 1;
+		shadow_keep, "DS_SHADOW_KEEP", 1;
+		block_chain, "DS_BLOCK_CHAIN", 3;
+		gpu_indirect, "DS_GPU_INDIRECT", 1;
+		lazy_wait_submit, "DS_LAZY_WAIT_SUBMIT", 1;
+		slots, "DS_GPU_SLOTS", 4;
+		lod_stats, "DS_LOD_STATS", 3;
+		cmp_emulate, "DS_CMP_EMULATE", 1;
+		tex_waits, "DS_TEX_WAITS", 1;
+		pre_max, "DS_PRE_MAX", 8 << 20;
+		scratch_writes, "DS_SCRATCH_WRITES", 0;
+		trace_sync, "DS_TRACE_SYNC_N", 0;
+		homes, "DS_HOMES", 1;
+		reg_vars, "DS_REG_VARS", 1;
+		map_ranges, "DS_MAP_RANGES", 1;
+		pre_cs, "DS_PRE_CS", 1;
+		par, "DS_PAR", 1000;
+		pre_share, "DS_PRE_SHARE", 1;
+		pending_set, "DS_PENDING_SET", 1;
+		tex_scrub, "DS_TEX_SCRUB", 2;
+		pre_share_min, "DS_PRE_SHARE_MIN", 16384;
+		pre_share_mib, "DS_PRE_SHARE_MIB", 4096;
+		submit_thread, "DS_SUBMIT_THREAD", 1;
+		push_desc, "DS_PUSH_DESC", 1;
+		lean_regs, "DS_LEAN_REGS", 1;
+		span_cache, "DS_SPAN_CACHE", 1;
+		fill_dma, "DS_FILL_DMA", 1;
+		lean_cmd, "DS_LEAN_CMD", 1;
+		exact_big, "DS_EXACT_BIG", 1;
+		lean_notes, "DS_LEAN_NOTES", 1;
+		pre_keep, "DS_PRE_KEEP", 1;
+		clean_pages, "DS_CLEAN_PAGES", 1;
+		upload_parts, "DS_UPLOAD_PARTS", 1;
+		cp_priority, "DS_CP_PRIORITY", 1;
+		cp_cpus, "DS_CP_CPUS", u64::MAX - 1;
+		guest_cpus, "DS_GUEST_CPUS", u64::MAX - 1;
+		push_partial, "DS_PUSH_PARTIAL", 1;
+		per_lane, "DS_PER_LANE", 1;
+		copy_queue, "DS_COPY_QUEUE_USE", 1;
+		skip_read_waits, "DS_SKIP_READ_WAITS", 0;
+		par_split, "DS_PAR_SPLIT", 1;
+		par_weight, "DS_PAR_WEIGHT", 500;
+		skip_barriers, "DS_SKIP_BARRIERS", 0;
+		exact_indirect, "DS_EXACT_INDIRECT", 1;
+		merge_barriers, "DS_MERGE_BARRIERS", 1;
+		feedback_exact, "DS_FEEDBACK_EXACT", 1;
+		cp_classes, "DS_CP_CLASSES", 0;
+		race_checks, "DS_RACE_CHECKS", 0;
+		data_snapshots, "DS_DATA_SNAPSHOTS", 1;
+		forward_copies, "DS_FORWARD_COPIES", 1;
+		sync_cs, "DS_SYNC_CS_ON", 0;
+		par_min, "DS_PAR_MIN", 0;
+		label_early, "DS_LABEL_EARLY", 1;
+		par_min_compute, "DS_PAR_MIN_COMPUTE", 192;
+		chain_memo, "DS_CHAIN_MEMO", 1;
+		wait_yields, "DS_WAIT_YIELDS", 800;
+		timer_sleep, "DS_TIMER_SLEEP", 1;
+		cp_classes_acb, "DS_CP_CLASSES_ACB", 0x50;
+		shadow_args, "DS_SHADOW_ARGS", 1;
+		skip_copies, "DS_SKIP_COPIES", 0;
+		zero_fill_clears, "DS_ZERO_FILL_CLEARS", 1;
+		flip_async, "DS_FLIP_ASYNC", 1;
+		wait_ahead, "DS_WAIT_AHEAD", 1;
+		marks_unlocked, "DS_MARKS_UNLOCKED", 1;
+		lock_relief, "DS_LOCK_RELIEF", 3;
+		prep_pool, "DS_PREP_POOL", 1;
+		ww_probe, "DS_WW_PROBE", 1;
+		cmdbuf_merge, "DS_CMDBUF_MERGE", 2;
+		par_spins, "DS_PAR_SPINS", 512;
+		slots_gfx, "DS_GPU_SLOTS_GFX", 8;
+		split_every, "DS_SPLIT_EVERY", 0;
+		plan_check, "DS_PLAN_CHECK", 0;
+		homes_watch, "DS_HOMES_WATCH", 1;
+		image_homes, "DS_IMAGE_HOMES", 1;
+		attachless_draws, "DS_ATTACHLESS_DRAWS", 1;
+		block_tails, "DS_BLOCK_TAILS", 1;
+		mip_views, "DS_MIP_VIEWS", 1;
+		compile_ahead, "DS_COMPILE_AHEAD", COMPILE_AHEAD_AUTO;
+		label_latency, "DS_LABEL_LATENCY", 2000;
+		precompile, "DS_PRECOMPILE", 2;
+		precompile_workers, "DS_PRECOMPILE_WORKERS", 0;
+		depth_views, "DS_DEPTH_VIEWS", 1;
+		pre_trust, "DS_PRE_TRUST", 0;
+		draw_repeat, "DS_DRAW_REPEAT", 1;
+		cpu_args_base, "DS_CPU_ARGS_BASE", 1;
+		sgpr_pc, "DS_SGPR_PC", 0;
+		fill_skip, "DS_FILL_SKIP", 1;
+		image_evict, "DS_IMAGE_EVICT", 1;
+		vram_high, "DS_VRAM_HIGH", 85;
+		vram_low, "DS_VRAM_LOW", 75;
+		skip_cmds, "DS_SKIP_CMDS", 0;
+		xwait_skip, "DS_XWAIT_SKIP", 0;
+		batch_cs, "DS_BATCH_CS", 1;
+		job_idle, "DS_JOB_IDLE", 50;
+		job_sleep, "DS_JOB_SLEEP", 200;
+		job_watch, "DS_JOB_WATCH", 2000;
+		sgpr_ubo, "DS_SGPR_UBO", 1;
+		power_optout, "DS_POWER_OPTOUT", 1;
+		flip_grid, "DS_FLIP_GRID", 1;
+		present_fit, "DS_PRESENT_FIT", 1;
+		frame_cap, "DS_FRAME_CAP", 0;
+		scrub_ms, "DS_SCRUB_MS", 10;
+		skip_steps, "DS_SKIP_STEPS", 0;
+		stencil_export, "DS_STENCIL_EXPORT", 0;
+		shadow_share_min, "DS_SHADOW_SHARE_MIN", 16384;
+		past_runs, "DS_PAST_RUNS", 1;
+		past_drop, "DS_PAST_DROP", 0;
+		acm_reverb, "DS_ACM_REVERB", 1;
+		trace_waits, "DS_TRACE_WAITS_N", 0;
+		plan_fast, "DS_PLAN_FAST", 1;
+		async_particles, "DS_ASYNC_PARTICLES", 2;
+		shadow_pre, "DS_SHADOW_PRE", 1;
+		home_read_min, "DS_HOME_READ_MIN", 1 << 20;
+		shadow_max, "DS_SHADOW_MAX", 4 << 20;
+		acb_cpus, "DS_ACB_CPUS", 1;
+		acb50_cpus, "DS_ACB50_CPUS", 0;
+		home_check_unlocked, "DS_HOME_CHECK_UNLOCKED", 1;
+		home_check_win, "DS_HOME_CHECK_WIN", 1;
+		gpu_chains, "DS_GPU_CHAINS", 0;
+		forward_earlier, "DS_FORWARD_EARLIER", 1;
+		forward_held, "DS_FORWARD_HELD", 1;
+		past_backoff, "DS_PAST_BACKOFF", 16;
+		submit_coalesce, "DS_SUBMIT_COALESCE", 16;
+		past_check, "DS_PAST_CHECK", 1;
+		past_hot, "DS_PAST_HOT", 1;
+		past_conflict_hold, "DS_PAST_CONFLICT_HOLD", 600;
+		fe2_wide_pages, "DS_FE2_WIDE_PAGES", 64;
+		par_floor, "DS_PAR_FLOOR", 48;
+		fe2_cpw_close, "DS_FE2_CPW_CLOSE", 0;
+		fe2_cpw_waited, "DS_FE2_CPW_WAITED", 1;
+		early_auto, "DS_EARLY_AUTO", 1;
+		write_marks, "DS_WRITE_MARKS", 1;
+		lod_late, "DS_LOD_LATE", 8;
+		lod_skip, "DS_LOD_SKIP", 1;
+		gpu_detile, "DS_GPU_DETILE", 8;
+		mark_touch, "DS_MARK_TOUCH", 1;
+		upload_batch, "DS_UPLOAD_BATCH", 1;
+		record_defer, "DS_RECORD_DEFER", 5;
+		fill_partial, "DS_FILL_PARTIAL", 1;
+		fe2_back_granule, "DS_FE2_BACK_GRANULE", 0;
+		ballast_ns, "DS_BALLAST_NS", 0;
+		ballast_at, "DS_BALLAST_AT", 0;
+		async_compute, "DS_ASYNC_COMPUTE", 0;
+		vram_others, "DS_VRAM_OTHERS", 512;
+		mirror_cold, "DS_MIRROR_COLD", 3600;
+		buffer_delta, "DS_BUFFER_DELTA", 1;
+		lod_cs, "DS_LOD_CS", 8;
+		tr_ballast, "DS_TR_BALLAST", 0;
+		prep_memo, "DS_PREP_MEMO", 0;
+		fe3_scan, "DS_FE3_SCAN", 0;
+		uncapped, "DS_UNCAPPED", 0;
+		cpw_lazy, "DS_CPW_LAZY", 1;
+		wb_probe, "DS_WB_PROBE", 0;
+		wb_probe_site, "DS_WB_PROBE_SITE", 0;
+		unb_bound, "DS_UNB_BOUND", 1;
+		r2, "DS_R2", 1;
+		past_subs, "DS_PAST_SUBS", 1;
+		par_compute, "DS_PAR_COMPUTE", 1000;
+		submit_fuse, "DS_SUBMIT_FUSE", 2;
+		behind_quiet, "DS_BEHIND_QUIET", 2;
+		behind_us, "DS_BEHIND_US", 300;
+		async_gfx, "DS_ASYNC_GFX", 1;
+		async_gfx_workers, "DS_ASYNC_GFX_WORKERS", 0;
+		held_runs, "DS_HELD_RUNS", 1;
+		past_repair, "DS_PAST_REPAIR", 1;
+		held_min, "DS_HELD_MIN", 192;
+		async_gfx_inline, "DS_ASYNC_GFX_INLINE", 12;
+		zk, "DS_ZK", 1;
+		xq_pre_c, "DS_XQ_PRE_C", 1;
+		lean, "DS_LEAN", 1;
+		lane, "DS_LANE", 1;
+		join, "DS_JOIN", 1;
+		copy_snap, "DS_COPY_SNAP", 1;
+		headless_present, "DS_HEADLESS_PRESENT", 1;
+		pace_step, "DS_PACE_STEP", 1;
+		pace_smooth, "DS_PACE_SMOOTH", 8;
+		pace_phys, "DS_PACE_PHYS", 1;
+		vrr, "DS_VRR", 2;
+		tick_lead, "DS_TICK_LEAD", 0;
+		layer_clears, "DS_LAYER_CLEARS", 1;
+		arm_inline_max, "DS_ARM_INLINE_MAX", 1024;
+	}
 
 	/// A switch's value: one relaxed load once set (inlined into every
 	/// caller; the per-command paths read dozens of switches).
 	#[inline(always)]
-	fn get(i: usize) -> u64 {
+	fn get(id: Id) -> u64 {
+		get_at(id as usize)
+	}
+
+	/// `get` by table position (lookups by name).
+	#[inline(always)]
+	fn get_at(i: usize) -> u64 {
 		let v = ALL[i].value.load(Ordering::Relaxed);
 		if v != UNSET {
 			return v;
@@ -1215,19 +287,19 @@ pub mod tune {
 	/// Label promises (`Cp::wait`).
 	#[inline]
 	pub fn promises() -> bool {
-		get(0) != 0
+		get(Id::promises) != 0
 	}
 
 	/// Dispatches ordered by the title's synchronization only.
 	#[inline]
 	pub fn lazy_barriers() -> bool {
-		get(1) != 0
+		get(Id::lazy) != 0
 	}
 
 	/// Written buffers below this size skip VRAM shadows (unless atomic).
 	#[inline]
 	pub fn shadow_min() -> u64 {
-		get(2)
+		get(Id::shadow_min)
 	}
 
 	/// Which stages read their SGPR data from video memory instead of system
@@ -1238,26 +310,26 @@ pub mod tune {
 	/// the compute queues', 4 shaders at addresses in [`ring_lo`, `ring_hi`).
 	#[inline]
 	pub fn ring_vram() -> u64 {
-		get(3)
+		get(Id::ring_vram)
 	}
 
 	#[inline]
 	pub fn ring_range() -> std::ops::Range<u64> {
-		get(5)..get(8)
+		get(Id::ring_lo)..get(Id::ring_hi)
 	}
 
 	/// Index buffers up to this size are snapshotted into video memory when
 	/// recorded (0: off).
 	#[inline]
 	pub fn snap_index() -> u64 {
-		get(4)
+		get(Id::snap_index)
 	}
 
 	/// VRAM shadows stay resident for the rest of their batch (merged back
 	/// once) instead of being merged after each dispatch.
 	#[inline]
 	pub fn shadow_keep() -> bool {
-		get(7) != 0
+		get(Id::shadow_keep) != 0
 	}
 
 	/// Structured control flow instead of the translator's dispatcher: 3 (the
@@ -1268,7 +340,7 @@ pub mod tune {
 	/// switching translates shaders anew.
 	#[inline]
 	pub fn block_chain() -> u64 {
-		get(8)
+		get(Id::block_chain)
 	}
 
 	/// Read-only buffer bindings and index buffers up to this size are read
@@ -1282,7 +354,7 @@ pub mod tune {
 	/// 20261012-132127; 16 MiB was worse earlier).
 	#[inline]
 	pub fn pre_max() -> u64 {
-		get(15)
+		get(Id::pre_max)
 	}
 
 	/// Diagnosis only (1; breaks rendering): written buffer bindings too large
@@ -1291,7 +363,7 @@ pub mod tune {
 	/// cost (the per-item culls' index output).
 	#[inline]
 	pub fn scratch_writes() -> bool {
-		get(16) != 0
+		get(Id::scratch_writes) != 0
 	}
 
 	/// Diagnosis only (2; breaks rendering): every written buffer binding
@@ -1300,7 +372,7 @@ pub mod tune {
 	/// memory (residency design stage 3), its readers left as they are.
 	#[inline]
 	pub fn scratch_all() -> bool {
-		get(16) == 2
+		get(Id::scratch_writes) == 2
 	}
 
 	/// Which textures a draw or dispatch waits for GPU writes to (their guest
@@ -1309,28 +381,28 @@ pub mod tune {
 	/// 0 every texture with the coarse bound of 16 bytes per texel (A/B).
 	#[inline]
 	pub fn tex_waits() -> u64 {
-		get(14)
+		get(Id::tex_waits)
 	}
 
 	/// Indirect dispatches whose arguments GPU work still writes read them on
 	/// the GPU (else the command processor waits for that work first).
 	#[inline]
 	pub fn gpu_indirect() -> bool {
-		get(9) != 0
+		get(Id::gpu_indirect) != 0
 	}
 
 	/// A label wait submits the recorded work only when it has to poll (a wait
 	/// that passes at once does not end the batch).
 	#[inline]
 	pub fn lazy_wait_submit() -> bool {
-		get(10) != 0
+		get(Id::lazy_wait_submit) != 0
 	}
 
 	/// Batch slots a queue cycles through (`exec::MAX_SLOTS` at most): it
 	/// records one batch while the batches of the others execute.
 	#[inline]
 	pub fn slots() -> u64 {
-		get(11)
+		get(Id::slots)
 	}
 
 	/// GetLodStats (hardware LOD statistics, the title's texture streaming
@@ -1341,7 +413,7 @@ pub mod tune {
 	/// and lane count per bank; translations change with it).
 	#[inline]
 	pub fn lod_stats() -> u64 {
-		get(12)
+		get(Id::lod_stats)
 	}
 
 	/// Depth-comparison sampling of color images is emulated in the
@@ -1349,7 +421,7 @@ pub mod tune {
 	/// hardware everywhere (undefined on color formats; A/B).
 	#[inline]
 	pub fn cmp_emulate() -> bool {
-		get(13) != 0
+		get(Id::cmp_emulate) != 0
 	}
 
 	/// Index buffers that GPU work wrote through a binding too large for a
@@ -1359,7 +431,7 @@ pub mod tune {
 	/// and drops them.
 	#[inline]
 	pub fn homes() -> bool {
-		get(18) != 0
+		get(Id::homes) != 0
 	}
 
 	/// Translations keep each register in its own variable (1) or the
@@ -1367,7 +439,7 @@ pub mod tune {
 	/// `rdna::translate::Spec::reg_vars`. Switching translates programs anew.
 	#[inline]
 	pub fn reg_vars() -> bool {
-		get(19) != 0
+		get(Id::reg_vars) != 0
 	}
 
 	/// The per-thread caches of readable guest ranges (`mem::readable_span`)
@@ -1375,7 +447,7 @@ pub mod tune {
 	/// change (the earlier behavior, for A/B).
 	#[inline]
 	pub fn map_ranges() -> bool {
-		get(20) != 0
+		get(Id::map_ranges) != 0
 	}
 
 	/// Read-only buffer bindings of dispatches copied into video memory at
@@ -1383,7 +455,7 @@ pub mod tune {
 	/// shaders read them from guest memory in place.
 	#[inline]
 	pub fn pre_cs() -> bool {
-		get(21) != 0
+		get(Id::pre_cs) != 0
 	}
 
 	/// Worker command processors that record chunks of long
@@ -1391,21 +463,21 @@ pub mod tune {
 	/// default): half the logical CPUs, 2 to 8 (`par::workers`).
 	#[inline]
 	pub fn par() -> u64 {
-		get(22)
+		get(Id::par)
 	}
 
 	/// Batch-start copies of the graphics queue shared across its batches
 	/// (`gpu::precache`); 0: each batch copies what it binds.
 	#[inline]
 	pub fn pre_share() -> bool {
-		get(23) != 0
+		get(Id::pre_share) != 0
 	}
 
 	/// Draws check pending fast clears and overwrites of their images in a
 	/// published set (no image-cache lock); 0: under the lock (A/B).
 	#[inline]
 	pub fn pending_set() -> bool {
-		get(24) != 0
+		get(Id::pending_set) != 0
 	}
 
 	/// Uploaded textures checked for CPU writes by a background thread
@@ -1417,33 +489,33 @@ pub mod tune {
 	/// first draw binding each per frame (sampled).
 	#[inline]
 	pub fn tex_scrub() -> bool {
-		get(25) != 0
+		get(Id::tex_scrub) != 0
 	}
 
 	/// `tex_scrub`'s mode.
 	#[inline]
 	pub fn tex_scrub_mode() -> u64 {
-		get(25)
+		get(Id::tex_scrub)
 	}
 
 	/// Smallest batch-start copy kept in the shared video-memory chunks
 	/// (`gpu::precache`), bytes.
 	#[inline]
 	pub fn pre_share_min() -> u64 {
-		get(26)
+		get(Id::pre_share_min)
 	}
 
 	/// Video memory for shared batch-start copies, MiB.
 	#[inline]
 	pub fn pre_share_mib() -> u64 {
-		get(27)
+		get(Id::pre_share_mib)
 	}
 
 	/// Batches are submitted to Vulkan by a thread of their own
 	/// (`exec::push_batch`) instead of by the command processors.
 	#[inline]
 	pub fn submit_thread() -> bool {
-		get(28) != 0
+		get(Id::submit_thread) != 0
 	}
 
 	/// Pipelines created from now on take their descriptors pushed into the
@@ -1453,7 +525,7 @@ pub mod tune {
 	/// A/B compiles both).
 	#[inline]
 	pub fn push_desc() -> bool {
-		get(29) != 0
+		get(Id::push_desc) != 0
 	}
 
 	/// Command-processor waits for GPU work still to be traced (`tune
@@ -1461,13 +533,13 @@ pub mod tune {
 	/// its writer and the shader).
 	#[inline]
 	pub fn get_trace_sync() -> bool {
-		get(17) > 0
+		get(Id::trace_sync) > 0
 	}
 
 	/// Takes one of the waits still to be traced.
 	#[inline]
 	pub fn take_trace_sync() -> bool {
-		get(17) > 0 && count_down("trace_sync")
+		get(Id::trace_sync) > 0 && count_down("trace_sync")
 	}
 
 	/// Register-state snapshots of parallel chunks (and replays) hold only
@@ -1475,7 +547,7 @@ pub mod tune {
 	/// files (100 KiB each), for A/B.
 	#[inline]
 	pub fn lean_regs() -> bool {
-		get(30) != 0
+		get(Id::lean_regs) != 0
 	}
 
 	/// The shader-input reader keeps the mappings of its last four reads and
@@ -1483,7 +555,7 @@ pub mod tune {
 	/// (the earlier behavior, for A/B).
 	#[inline]
 	pub fn span_cache() -> bool {
-		get(31) != 0
+		get(Id::span_cache) != 0
 	}
 
 	/// Dispatches of the title's fill kernel over a whole range are buffer
@@ -1491,7 +563,7 @@ pub mod tune {
 	/// kernel and its VRAM shadow; 0: the kernel runs (for A/B).
 	#[inline]
 	pub fn fill_dma() -> bool {
-		get(32) != 0
+		get(Id::fill_dma) != 0
 	}
 
 	/// Per-command steps without needless work: the main command processor
@@ -1499,7 +571,7 @@ pub mod tune {
 	/// in the command buffer is not bound again; 0: as before (for A/B).
 	#[inline]
 	pub fn lean_cmd() -> bool {
-		get(33) != 0
+		get(Id::lean_cmd) != 0
 	}
 
 	/// Range unions keep ranges over 64 pages exactly beside their page
@@ -1507,7 +579,7 @@ pub mod tune {
 	/// (the earlier behavior, for A/B).
 	#[inline]
 	pub fn exact_big() -> bool {
-		get(34) != 0
+		get(Id::exact_big) != 0
 	}
 
 	/// A dispatch writing the same ranges as its executor's previous command
@@ -1516,7 +588,7 @@ pub mod tune {
 	/// dispatch notes them (for A/B).
 	#[inline]
 	pub fn lean_notes() -> bool {
-		get(35) != 0
+		get(Id::lean_notes) != 0
 	}
 
 	/// The shared batch-start copies evict the oldest chunk no batch binds
@@ -1525,7 +597,7 @@ pub mod tune {
 	/// instead of replacing that entry; 0: as before (for A/B).
 	#[inline]
 	pub fn pre_keep() -> bool {
-		get(36) != 0
+		get(Id::pre_keep) != 0
 	}
 
 	/// The command processors' read checks skip reads in 64 KiB pages found
@@ -1534,7 +606,7 @@ pub mod tune {
 	/// checked (for A/B).
 	#[inline]
 	pub fn clean_pages() -> bool {
-		get(37) != 0
+		get(Id::clean_pages) != 0
 	}
 
 	/// Texture re-uploads upload only the (mip, layer)s that the written
@@ -1547,7 +619,7 @@ pub mod tune {
 	/// left out (run -072814). 0: whole re-uploads (for A/B).
 	#[inline]
 	pub fn upload_parts() -> bool {
-		get(38) != 0
+		get(Id::upload_parts) != 0
 	}
 
 	/// Host priority of the GPU front end's threads (`prio`): 0 normal,
@@ -1559,7 +631,7 @@ pub mod tune {
 	/// state; FINDINGS.md 2026-10-14).
 	#[inline]
 	pub fn cp_priority() -> u64 {
-		get(39)
+		get(Id::cp_priority)
 	}
 
 	/// Logical CPUs the GPU front end's threads may run on (`prio`; a
@@ -1567,7 +639,7 @@ pub mod tune {
 	/// one last-level-cache group when there are several, `prio::auto_cpus`).
 	#[inline]
 	pub fn cp_cpus() -> u64 {
-		get(40)
+		get(Id::cp_cpus)
 	}
 
 	/// Logical CPUs the title's threads may run on (`thread::apply_guest_cpus`;
@@ -1575,7 +647,7 @@ pub mod tune {
 	/// CPUs the front end leaves, `prio::auto_guest_cpus`).
 	#[inline]
 	pub fn guest_cpus() -> u64 {
-		match get(41) {
+		match get(Id::guest_cpus) {
 			super::prio::CPUS_AUTO => super::prio::auto_guest_cpus(),
 			m => m,
 		}
@@ -1586,7 +658,7 @@ pub mod tune {
 	/// (`exec::bind_descriptors`).
 	#[inline]
 	pub fn push_partial() -> bool {
-		get(42) != 0
+		get(Id::push_partial) != 0
 	}
 
 	/// The listed compute programs are translated per lane
@@ -1595,7 +667,7 @@ pub mod tune {
 	/// switching translates them anew.
 	#[inline]
 	pub fn per_lane() -> u64 {
-		get(43)
+		get(Id::per_lane)
 	}
 
 	/// Batch-start copies of ranges no submitted batch writes run on the
@@ -1603,14 +675,14 @@ pub mod tune {
 	/// here: all in the prologues on the main queue).
 	#[inline]
 	pub fn copy_queue() -> bool {
-		get(44) != 0
+		get(Id::copy_queue) != 0
 	}
 
 	/// Diagnosis (timing only, wrong results): stage preparations do not
 	/// wait for GPU work writing what they read (they use memory as it is).
 	#[inline]
 	pub fn skip_read_waits() -> bool {
-		get(45) != 0
+		get(Id::skip_read_waits) != 0
 	}
 
 	/// Chunks per recorder a parallel run is split into (`gpu::par`): the
@@ -1618,7 +690,7 @@ pub mod tune {
 	/// one each.
 	#[inline]
 	pub fn par_split() -> u64 {
-		get(46)
+		get(Id::par_split)
 	}
 
 	/// The main command processor's chunk of a parallel run relative to a
@@ -1627,7 +699,7 @@ pub mod tune {
 	/// FINDINGS.md 2026-10-14).
 	#[inline]
 	pub fn par_weight() -> u64 {
-		get(47)
+		get(Id::par_weight)
 	}
 
 	/// Diagnosis (timing only, wrong results): full barriers left out, by
@@ -1640,21 +712,21 @@ pub mod tune {
 	/// end-of-pipe CP write (light end-of-pipe writes).
 	#[inline]
 	pub fn skip_barriers() -> u64 {
-		get(48)
+		get(Id::skip_barriers)
 	}
 
 	/// An indirect dispatch whose arguments the GPU reads waits behind a full
 	/// barrier only when its batch wrote them since its last one (0: always).
 	#[inline]
 	pub fn exact_indirect() -> bool {
-		get(49) != 0
+		get(Id::exact_indirect) != 0
 	}
 
 	/// A render pass ended right before a full barrier takes none of its own
 	/// (0: one each).
 	#[inline]
 	pub fn merge_barriers() -> bool {
-		get(50) != 0
+		get(Id::merge_barriers) != 0
 	}
 
 	/// A draw that samples an attachment of the current rendering instance
@@ -1662,14 +734,14 @@ pub mod tune {
 	/// does, or stores to it); 0: whenever it samples one.
 	#[inline]
 	pub fn feedback_exact() -> bool {
-		get(51) != 0
+		get(Id::feedback_exact) != 0
 	}
 
 	/// The graphics command processor's time by packet class, waits apart
 	/// (profile report line; costs two clock reads per packet).
 	#[inline]
 	pub fn cp_classes() -> bool {
-		get(52) != 0
+		get(Id::cp_classes) != 0
 	}
 
 	/// Diagnosis: read-only data the shaders read on the GPU (4 KiB or less
@@ -1677,7 +749,7 @@ pub mod tune {
 	/// memory held when the command was recorded (`exec::check_races`).
 	#[inline]
 	pub fn race_checks() -> bool {
-		get(53) != 0
+		get(Id::race_checks) != 0
 	}
 
 	/// The largest range the race checks follow: `tune race_checks 1` 4 KiB
@@ -1685,7 +757,7 @@ pub mod tune {
 	/// compared by hash).
 	#[inline]
 	pub fn race_max() -> u64 {
-		match get(53) {
+		match get(Id::race_checks) {
 			0 => 0,
 			1 => 4096,
 			v => v,
@@ -1697,7 +769,7 @@ pub mod tune {
 	/// recorded (0: guest memory as the batch executes).
 	#[inline]
 	pub fn data_snapshots() -> bool {
-		get(54) != 0
+		get(Id::data_snapshots) != 0
 	}
 
 	/// The per-view copy kernel's result forwarded to the graphics queue's
@@ -1705,7 +777,7 @@ pub mod tune {
 	/// (`gpu::forward`).
 	#[inline]
 	pub fn forward_copies() -> bool {
-		get(55) != 0
+		get(Id::forward_copies) != 0
 	}
 
 	/// Dispatches of the listed compute shaders (`exec::sync_cs`; by default
@@ -1713,7 +785,7 @@ pub mod tune {
 	/// (0: not; switchable while running).
 	#[inline]
 	pub fn sync_cs() -> bool {
-		get(56) != 0
+		get(Id::sync_cs) != 0
 	}
 
 	/// The fewest commands a run is split into parallel chunks at (chunks
@@ -1721,7 +793,7 @@ pub mod tune {
 	/// (`par::min_run`).
 	#[inline]
 	pub fn par_min() -> u64 {
-		get(57)
+		get(Id::par_min)
 	}
 
 	/// A GPU-side label write recorded while another queue blocks on that
@@ -1729,20 +801,20 @@ pub mod tune {
 	/// asks before the write is recorded, or after `label_latency`).
 	#[inline]
 	pub fn label_early() -> bool {
-		get(58) != 0
+		get(Id::label_early) != 0
 	}
 
 	/// `par_min` for the compute queues' runs.
 	#[inline]
 	pub fn par_min_compute() -> u64 {
-		get(59)
+		get(Id::par_min_compute)
 	}
 
 	/// Stage preparations resolve each of their plan's distinct pointer
 	/// chains once (`Plan::chain_ids`; 0: looked up by hash per use).
 	#[inline]
 	pub fn chain_memo() -> bool {
-		get(60) != 0
+		get(Id::chain_memo) != 0
 	}
 
 	/// A command processor's polling wait (labels, REWIND) yields its
@@ -1750,7 +822,7 @@ pub mod tune {
 	/// between checks.
 	#[inline]
 	pub fn wait_yields() -> u64 {
-		get(61)
+		get(Id::wait_yields)
 	}
 
 	/// Short sleeps (polling waits, the title's usleep and nanosleep) on a
@@ -1758,14 +830,14 @@ pub mod tune {
 	/// sleep, which makes and closes a timer per call).
 	#[inline]
 	pub fn timer_sleep() -> bool {
-		get(62) != 0
+		get(Id::timer_sleep) != 0
 	}
 
 	/// The compute queue (its id, e.g. 0x50) whose command processor's time
 	/// `cp_classes` also gives per packet opcode.
 	#[inline]
 	pub fn cp_classes_acb() -> u64 {
-		get(63)
+		get(Id::cp_classes_acb)
 	}
 
 	/// An indirect dispatch whose arguments a resident shadow holds (an
@@ -1776,7 +848,7 @@ pub mod tune {
 	/// only, 0 off.
 	#[inline]
 	pub fn shadow_args() -> u64 {
-		get(64)
+		get(Id::shadow_args)
 	}
 
 	/// Diagnosis (timing only, wrong results): copies between guest memory
@@ -1800,7 +872,7 @@ pub mod tune {
 	/// memory; 1024 GPU-performed end-of-pipe label writes made twice.
 	#[inline]
 	pub fn skip_copies() -> u64 {
-		get(65)
+		get(Id::skip_copies)
 	}
 
 	/// GPU-owned images whose memory the fill kernel zeroes (recognized
@@ -1809,7 +881,7 @@ pub mod tune {
 	/// waiting for the GPU and scanning their bytes.
 	#[inline]
 	pub fn zero_fill_clears() -> bool {
-		get(66) != 0
+		get(Id::zero_fill_clears) != 0
 	}
 
 	/// A GPU queue's FLIP packet is queued at once and shown after the GPU
@@ -1818,7 +890,7 @@ pub mod tune {
 	/// (~0.7 ms per flip on the graphics command processor).
 	#[inline]
 	pub fn flip_async() -> bool {
-		get(67) != 0
+		get(Id::flip_async) != 0
 	}
 
 	/// A command processor blocked on a label wait prepares the stages of
@@ -1830,7 +902,7 @@ pub mod tune {
 	/// the graphics one too (it wakes later from its waits, ~0.3 ms).
 	#[inline]
 	pub fn wait_ahead_for(compute: bool) -> bool {
-		match get(68) {
+		match get(Id::wait_ahead) {
 			0 => false,
 			1 => compute,
 			_ => true,
@@ -1842,7 +914,7 @@ pub mod tune {
 	/// lock, as before 2026-10-15).
 	#[inline]
 	pub fn marks_unlocked() -> bool {
-		get(69) != 0
+		get(Id::marks_unlocked) != 0
 	}
 
 	/// Bit 0: writing dispatches skip the image cache's lock when no page
@@ -1851,19 +923,19 @@ pub mod tune {
 	/// (`exec::RangeLog`, a reader-writer lock; else taken exclusively).
 	#[inline]
 	pub fn note_filter() -> bool {
-		get(70) & 1 != 0
+		get(Id::lock_relief) & 1 != 0
 	}
 
 	#[inline]
 	pub fn shared_log_reads() -> bool {
-		get(70) & 2 != 0
+		get(Id::lock_relief) & 2 != 0
 	}
 
 	/// Stage preparations take their vectors from a per-thread pool that
 	/// finished preparations refill (`shaders::pool`; 0: allocate each).
 	#[inline]
 	pub fn prep_pool() -> bool {
-		get(71) != 0
+		get(Id::prep_pool) != 0
 	}
 
 	/// Write-mark takes query first without resetting (one page at most):
@@ -1873,7 +945,7 @@ pub mod tune {
 	/// 2026-10-15 night: +1.5% flips/s, -1% CPU per command; default 1.
 	#[inline]
 	pub fn ww_probe() -> bool {
-		get(72) != 0
+		get(Id::ww_probe) != 0
 	}
 
 	/// The graphics command processor keeps its batch open at the end of a
@@ -1886,7 +958,7 @@ pub mod tune {
 	/// command against 1 in a live A/B).
 	#[inline]
 	pub fn cmdbuf_merge() -> u64 {
-		get(73)
+		get(Id::cmdbuf_merge)
 	}
 
 	/// Spins (`pause`) of a parallel run's waits (a worker for its chunk's
@@ -1895,7 +967,7 @@ pub mod tune {
 	/// -5% CPU per command with the front end on one CCD).
 	#[inline]
 	pub fn par_spins() -> u64 {
-		get(74)
+		get(Id::par_spins)
 	}
 
 	/// Batch slots of the graphics queue's command processor (`slots` for
@@ -1905,7 +977,7 @@ pub mod tune {
 	/// x1.017, FINDINGS.md 2026-11-12 midday).
 	#[inline]
 	pub fn slots_gfx() -> u64 {
-		get(75)
+		get(Id::slots_gfx)
 	}
 
 	/// Diagnostics: the graphics queue's command processor ends its batch
@@ -1913,7 +985,7 @@ pub mod tune {
 	/// cost of a batch boundary (`cp::SPLITS`; the thread CPU window line).
 	#[inline]
 	pub fn split_every() -> u64 {
-		get(76)
+		get(Id::split_every)
 	}
 
 	/// Diagnostics: the parallel-run planner also computes each chunk's
@@ -1922,7 +994,7 @@ pub mod tune {
 	/// (`put_regs`).
 	#[inline]
 	pub fn plan_check() -> bool {
-		get(77) != 0
+		get(Id::plan_check) != 0
 	}
 
 	/// Every video-memory home made from now on is write-watched like the
@@ -1937,7 +1009,7 @@ pub mod tune {
 	/// meshes; -1.8% at the gate).
 	#[inline]
 	pub fn homes_watch() -> bool {
-		get(78) != 0
+		get(Id::homes_watch) != 0
 	}
 
 	/// A GPU-owned image overwritten through a buffer is reloaded from guest
@@ -1946,7 +1018,7 @@ pub mod tune {
 	/// where the writers bound a home).
 	#[inline]
 	pub fn image_homes() -> bool {
-		get(79) != 0
+		get(Id::image_homes) != 0
 	}
 
 	/// Draws with neither color nor depth attachments whose shaders write
@@ -1956,7 +1028,7 @@ pub mod tune {
 	/// session, `draw with only memory writes`).
 	#[inline]
 	pub fn attachless_draws() -> bool {
-		get(80) != 0
+		get(Id::attachless_draws) != 0
 	}
 
 	/// Block-compressed textures that GPU work transcodes: the mip tail the
@@ -1966,7 +1038,7 @@ pub mod tune {
 	/// before 2026-10-16: the tail mips kept whatever that view held).
 	#[inline]
 	pub fn block_tails() -> bool {
-		get(81) != 0
+		get(Id::block_tails) != 0
 	}
 
 	/// Storage images whose programs select the mip level they store to or
@@ -1978,7 +1050,7 @@ pub mod tune {
 	/// Switching translates programs anew.
 	#[inline]
 	pub fn mip_views() -> bool {
-		get(82) != 0
+		get(Id::mip_views) != 0
 	}
 
 	/// Worker threads that compile the pipelines of the commands after a
@@ -1991,7 +1063,7 @@ pub mod tune {
 	/// and 70 s with 12 against 77-81 s with 4 (FINDINGS.md 2026-10-17).
 	#[inline]
 	pub fn compile_ahead() -> u64 {
-		match get(83) {
+		match get(Id::compile_ahead) {
 			COMPILE_AHEAD_AUTO => {
 				static N: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 				*N.get_or_init(|| {
@@ -2013,7 +1085,7 @@ pub mod tune {
 	/// another queue that waits for one asks at once).
 	#[inline]
 	pub fn label_latency() -> std::time::Duration {
-		std::time::Duration::from_micros(get(84))
+		std::time::Duration::from_micros(get(Id::label_latency))
 	}
 
 	/// Pipelines made ahead from learned specs (`gpu::precompile`): 1 learns
@@ -2026,14 +1098,14 @@ pub mod tune {
 	/// compute object's guess too; 0 off.
 	#[inline]
 	pub fn precompile() -> u64 {
-		get(85)
+		get(Id::precompile)
 	}
 
 	/// Threads that make pipelines from shader objects (`precompile` 2; at
 	/// the lowest priority). 0: as many as `compile_ahead`'s workers.
 	#[inline]
 	pub fn precompile_workers() -> u64 {
-		match get(86) {
+		match get(Id::precompile_workers) {
 			0 => compile_ahead(),
 			n => n,
 		}
@@ -2046,7 +1118,7 @@ pub mod tune {
 	/// contents, as before 2026-10-18: particles showed through walls).
 	#[inline]
 	pub fn depth_views() -> bool {
-		get(87) != 0
+		get(Id::depth_views) != 0
 	}
 
 	/// Diagnosis only (stale copies): a shared batch-start copy found clean
@@ -2055,7 +1127,7 @@ pub mod tune {
 	/// Bounds what the copy cache's checks cost the frame.
 	#[inline]
 	pub fn pre_trust() -> u64 {
-		get(88)
+		get(Id::pre_trust)
 	}
 
 	/// An indexed indirect draw whose arguments the CPU read, following one
@@ -2067,7 +1139,7 @@ pub mod tune {
 	/// (`Exec::draw_repeat_cpu`, with `cpu_args_base`).
 	#[inline]
 	pub fn draw_repeat() -> bool {
-		get(89) != 0
+		get(Id::draw_repeat) != 0
 	}
 
 	/// Indexed indirect draws whose arguments the CPU reads hand the start
@@ -2079,7 +1151,7 @@ pub mod tune {
 	/// arguments; stages that need the word on the CPU keep the register.
 	#[inline]
 	pub fn cpu_args_base() -> bool {
-		get(90) != 0
+		get(Id::cpu_args_base) != 0
 	}
 
 	/// Stages read their SGPR data at an offset they take from a push
@@ -2092,7 +1164,7 @@ pub mod tune {
 	/// cost 1.8% more CPU per command (FINDINGS.md 2026-10-19).
 	#[inline]
 	pub fn sgpr_pc() -> bool {
-		get(91) != 0
+		get(Id::sgpr_pc) != 0
 	}
 
 	/// A zero fill (the fill kernel over a whole range) of 256 KiB or more
@@ -2102,7 +1174,7 @@ pub mod tune {
 	/// per gate frame (an 18 MB layered render target each frame).
 	#[inline]
 	pub fn fill_skip() -> bool {
-		get(92) != 0
+		get(Id::fill_skip) != 0
 	}
 
 	/// Images are evicted when video memory runs short (`images::maybe_evict`):
@@ -2113,17 +1185,17 @@ pub mod tune {
 	/// GPU, 2026-10-19).
 	#[inline]
 	pub fn image_evict() -> bool {
-		get(93) != 0
+		get(Id::image_evict) != 0
 	}
 
 	#[inline]
 	pub fn vram_high() -> u64 {
-		get(94).clamp(10, 100)
+		get(Id::vram_high).clamp(10, 100)
 	}
 
 	#[inline]
 	pub fn vram_low() -> u64 {
-		get(95).clamp(5, 100)
+		get(Id::vram_low).clamp(5, 100)
 	}
 
 	/// Measurement only: draws (bit 0) and dispatches (bit 1) are not
@@ -2133,7 +1205,7 @@ pub mod tune {
 	/// data the title reads stay stale.
 	#[inline]
 	pub fn skip_cmds() -> u64 {
-		get(96)
+		get(Id::skip_cmds)
 	}
 
 	/// Measurement only (unsafe): the graphics CP skips its waits for labels
@@ -2141,13 +1213,13 @@ pub mod tune {
 	/// waits for labels other queues' GPU work wrote last (2).
 	#[inline]
 	pub fn xwait_skip() -> bool {
-		get(97) == 1
+		get(Id::xwait_skip) == 1
 	}
 
 	/// `xwait_skip` 2 (see there).
 	#[inline]
 	pub fn xwait_skip_acb() -> bool {
-		get(97) == 2
+		get(Id::xwait_skip) == 2
 	}
 
 	/// Consecutive direct dispatches of a program run as one dispatch
@@ -2156,7 +1228,7 @@ pub mod tune {
 	/// buffers).
 	#[inline]
 	pub fn batch_cs() -> bool {
-		get(98) != 0 && super::vk::ctx().device_addresses
+		get(Id::batch_cs) != 0 && super::vk::ctx().device_addresses
 	}
 
 	/// The title's job workers without work (`jobidle`): microseconds a
@@ -2167,21 +1239,21 @@ pub mod tune {
 	/// instead of ~6 and no audio underruns (FINDINGS.md 2026-10-21).
 	#[inline]
 	pub fn job_idle() -> u64 {
-		get(99)
+		get(Id::job_idle)
 	}
 
 	/// Microseconds such a worker sleeps before each further look
 	/// (`job_idle`).
 	#[inline]
 	pub fn job_sleep() -> u64 {
-		get(100)
+		get(Id::job_sleep)
 	}
 
 	/// Microseconds one such worker at a time looks without sleeps (the
 	/// watch rotates; 0: no watcher; `job_idle`).
 	#[inline]
 	pub fn job_watch() -> u64 {
-		get(101)
+		get(Id::job_watch)
 	}
 
 	/// How translations declare their SGPR data (`Spec::sgpr_ubo`): 0 a
@@ -2192,7 +1264,7 @@ pub mod tune {
 	/// Takes effect for translations made after a change.
 	#[inline]
 	pub fn sgpr_ubo() -> u8 {
-		let v = get(102).min(3) as u8;
+		let v = get(Id::sgpr_ubo).min(3) as u8;
 		if v == 3
 			&& super::vk::ctx().limits.max_uniform_buffer_range
 				< 4 * rdna::translate::SGPR_WINDOW_DWORDS
@@ -2209,7 +1281,7 @@ pub mod tune {
 	/// applied at start and when `tune power_optout` changes).
 	#[inline]
 	pub fn power_optout() -> bool {
-		get(103) != 0
+		get(Id::power_optout) != 0
 	}
 
 	/// Flips only at the emulated vblanks (59.94 Hz: a frame that misses one
@@ -2219,7 +1291,7 @@ pub mod tune {
 	/// title still sees its vblanks at 59.94 Hz (`hle::libs::videoout`).
 	#[inline]
 	pub fn flip_grid() -> bool {
-		get(104) != 0
+		get(Id::flip_grid) != 0
 	}
 
 	/// The presenter keeps the frame's aspect and halves a frame more than
@@ -2227,7 +1299,7 @@ pub mod tune {
 	/// one blit stretched over the whole window (comparison).
 	#[inline]
 	pub fn present_fit() -> bool {
-		get(105) != 0
+		get(Id::present_fit) != 0
 	}
 
 	/// A frame-rate cap in frames per second (0: none): flips are shown at
@@ -2236,7 +1308,7 @@ pub mod tune {
 	/// The title's game time follows real time, so its speed is kept.
 	#[inline]
 	pub fn frame_cap() -> u64 {
-		get(106)
+		get(Id::frame_cap)
 	}
 
 	/// The texture scrubber's sleep between passes in write-watch mode
@@ -2244,7 +1316,7 @@ pub mod tune {
 	/// uploaded textures (diagnosis of its queries' cost to the others).
 	#[inline]
 	pub fn scrub_ms() -> u64 {
-		get(107).clamp(1, 60_000)
+		get(Id::scrub_ms).clamp(1, 60_000)
 	}
 
 	/// Diagnosis (timing only, wrong results; for replay A/Bs of what a
@@ -2253,7 +1325,7 @@ pub mod tune {
 	/// depth views are not resolved).
 	#[inline]
 	pub fn skip_steps() -> u64 {
-		get(108)
+		get(Id::skip_steps)
 	}
 
 	/// Draws whose pixel shader exports the stencil test value (the device
@@ -2262,7 +1334,7 @@ pub mod tune {
 	/// changes on screen).
 	#[inline]
 	pub fn stencil_export() -> u64 {
-		get(109)
+		get(Id::stencil_export)
 	}
 
 	/// Smallest written-buffer shadow whose working copy is shared after its
@@ -2270,7 +1342,7 @@ pub mod tune {
 	/// `pre_share_min`).
 	#[inline]
 	pub fn shadow_share_min() -> u64 {
-		get(110)
+		get(Id::shadow_share_min)
 	}
 
 	/// The graphics command processor records past its parallel runs
@@ -2280,14 +1352,14 @@ pub mod tune {
 	/// +0.8% at the gate, FINDINGS.md 2026-10-23); 0 off.
 	#[inline]
 	pub fn past_runs() -> bool {
-		get(111) != 0
+		get(Id::past_runs) != 0
 	}
 
 	/// Diagnosis: what it recorded past a run is always dropped (the path
 	/// that records it again, tested).
 	#[inline]
 	pub fn past_drop() -> bool {
-		get(112) != 0
+		get(Id::past_drop) != 0
 	}
 
 	/// Recording past a parallel run goes on into the title's next
@@ -2298,7 +1370,7 @@ pub mod tune {
 	/// x1.0046, five of five cycles ahead, FINDINGS.md 2026-11-11); 0 off.
 	#[inline]
 	pub fn past_subs() -> bool {
-		get(165) != 0
+		get(Id::past_subs) != 0
 	}
 
 	/// Workers each compute queue's command processor records its runs'
@@ -2311,7 +1383,7 @@ pub mod tune {
 	/// the vista x1.031; 12 level (FINDINGS.md).
 	#[inline]
 	pub fn par_compute() -> u64 {
-		get(166)
+		get(Id::par_compute)
 	}
 
 	/// Batch fusion (`exec::submit_specs`, with `submit_coalesce` above 1):
@@ -2328,25 +1400,25 @@ pub mod tune {
 	/// alternating boots; FINDINGS.md).
 	#[inline]
 	pub fn submit_fuse() -> bool {
-		get(167) != 0
+		get(Id::submit_fuse) != 0
 	}
 
 	/// `submit_fuse`'s mode (0, 1, 2).
 	#[inline]
 	pub fn submit_fuse_mode() -> u64 {
-		get(167)
+		get(Id::submit_fuse)
 	}
 
 	/// The armer behind the graphics CP and queue 0x50 (`fe2::behind_thread`)
 	/// arms pages quiet for front end 2's quiet time shifted left by this
 	/// (default 2: four times as long). Live.
 	pub fn behind_quiet() -> u64 {
-		get(168).min(8)
+		get(Id::behind_quiet).min(8)
 	}
 
 	/// The armer's time a round (2 ms apart) in us (default 300). Live.
 	pub fn behind_us() -> u64 {
-		get(169)
+		get(Id::behind_us)
 	}
 
 	/// Graphics pipelines missing at a draw compiled in the background
@@ -2356,7 +1428,7 @@ pub mod tune {
 	/// for its pipeline (as before 2026-11-13). Live.
 	#[inline]
 	pub fn async_gfx() -> u64 {
-		get(170)
+		get(Id::async_gfx)
 	}
 
 	/// Threads that compile `async_gfx`'s pipelines (normal priority); 0: a
@@ -2365,7 +1437,7 @@ pub mod tune {
 	/// against 25,678, a pipeline made 252 ms after its queueing against
 	/// 755 (at most 2.1 against 4.2 s), its frames x0.976 while it compiled).
 	pub fn async_gfx_workers() -> usize {
-		match get(171) {
+		match get(Id::async_gfx_workers) {
 			0 => (std::thread::available_parallelism().map_or(8, |n| n.get()) / 3)
 				.max(2),
 			n => (n as usize).min(16),
@@ -2383,7 +1455,7 @@ pub mod tune {
 	/// command processor alone (as before).
 	#[inline]
 	pub fn held_runs() -> bool {
-		get(172) != 0
+		get(Id::held_runs) != 0
 	}
 
 	/// Fast clears of a layered depth surface whose HTILE is laid out a layer after another
@@ -2392,7 +1464,7 @@ pub mod tune {
 	/// all 80 layers).
 	#[inline]
 	pub fn layer_clears() -> bool {
-		get(188) != 0
+		get(Id::layer_clears) != 0
 	}
 
 	/// The checks of threads that arm as they take (all but the graphics CP's and queue
@@ -2403,7 +1475,7 @@ pub mod tune {
 	/// afternoon). Live.
 	#[inline]
 	pub fn arm_inline_max() -> u64 {
-		get(189)
+		get(Id::arm_inline_max)
 	}
 
 	/// A stretch past a label wait whose check at its label (`Exec::past_current_for`) finds
@@ -2415,7 +1487,7 @@ pub mod tune {
 	/// (as before).
 	#[inline]
 	pub fn past_repair() -> bool {
-		get(173) != 0
+		get(Id::past_repair) != 0
 	}
 
 	/// The fewest commands a run planned inside a stretch past a label wait is held at (`tune
@@ -2423,21 +1495,21 @@ pub mod tune {
 	/// Front's ~96-command runs cost it a wait per chunk for no time saved).
 	#[inline]
 	pub fn held_min() -> usize {
-		get(174) as usize
+		get(Id::held_min) as usize
 	}
 
 	/// Graphics pipelines the store holds made at their first draw, up to this many ms of a
 	/// frame's first uses (`exec::draw`; the rest are left out while a worker makes them, as
 	/// `async_gfx` does with every pipeline); 0: every one left out.
 	pub fn async_gfx_inline() -> u64 {
-		get(175)
+		get(Id::async_gfx_inline)
 	}
 
 	/// Zero fills' stores into guest memory left out where guest memory holds zeros already
 	/// (`gpu::zk`; with the ordered compute queue on, its batches store their fills whole and
 	/// only the main queue's zero stores set bits: `Exec::fill_in_place_parts`).
 	pub fn zk() -> bool {
-		get(176) != 0
+		get(Id::zk) != 0
 	}
 
 	/// Ordered async compute: a compute batch's prologue (its uploads into the mirror) on the
@@ -2449,7 +1521,7 @@ pub mod tune {
 	/// Doran x1.034 at 240 Hz, TowerL Top x1.010 at 59.94 Hz, the swamp x1.005, every
 	/// cycle (FINDINGS.md 2026-11-16).
 	pub fn xq_pre_c() -> bool {
-		get(177) != 0
+		get(Id::xq_pre_c) != 0
 	}
 
 	/// The lean lane (ROUTE60.md "2026-11-16 midday"): stage preparations through compiled
@@ -2459,7 +1531,7 @@ pub mod tune {
 	/// is the diagnosis fallback.
 	#[inline]
 	pub fn lean() -> bool {
-		get(178) != 0
+		get(Id::lean) != 0
 	}
 
 	/// The lean lane's run-time parts (2026-11-16 night; the preparations are `lean`): front
@@ -2470,7 +1542,7 @@ pub mod tune {
 	/// `DS_LANE=0` the fallback; `DS_PAGE_MEMO_CHECK=1` places every memo
 	/// and lean-check answer again in full and compares.
 	pub fn lane() -> bool {
-		get(179) != 0
+		get(Id::lane) != 0
 	}
 
 	/// Runs of a batched program as data (2026-11-17; ROUTE60.md's first section): a later
@@ -2482,7 +1554,7 @@ pub mod tune {
 	/// lean binding of a joined command's buffers (`Exec::join_bind_lean`) checked against
 	/// `bind_stage`'s general arm, whose result is used; 6: the general arm alone; 0: off.
 	pub fn join() -> u64 {
-		get(180)
+		get(Id::join)
 	}
 
 	/// The copy kernel's tiny read-only inputs (its pattern and its control block, at most
@@ -2491,14 +1563,14 @@ pub mod tune {
 	/// mirror (a stale pattern there gave whole batches of draw records garbage counts:
 	/// FINDINGS.md 2026-11-17 afternoon). 0: from the mirror like every other buffer.
 	pub fn copy_snap() -> bool {
-		get(181) != 0
+		get(Id::copy_snap) != 0
 	}
 
 	/// Whether a run without a window presents a small image a flip to a swapchain that is
 	/// never shown (`vk::present::headless_present`): the driver's power management then
 	/// runs the GPU as it does for a run with a window. 0: nothing is presented.
 	pub fn headless_present() -> bool {
-		get(182) != 0
+		get(Id::headless_present) != 0
 	}
 
 	/// The game's step per frame (`gamestep`): 1 the port sets it from the frames shown (the
@@ -2507,13 +1579,13 @@ pub mod tune {
 	/// the title's own (1/59.94 s at least and in halves of it: fast above 60 frames a
 	/// second).
 	pub fn pace_step() -> bool {
-		get(183) != 0
+		get(Id::pace_step) != 0
 	}
 
 	/// Over how many frames the game's step is the mean of the times between flips (1 to 32;
 	/// 1: each frame steps by the time the frame before it was shown).
 	pub fn pace_smooth() -> u64 {
-		get(184).clamp(1, 32)
+		get(Id::pace_smooth).clamp(1, 32)
 	}
 
 	/// The physics' fixed step while the port sets the game's step: 0 the title's (1/59.94
@@ -2521,13 +1593,13 @@ pub mod tune {
 	/// held; uncapped: the game's step, at most 1/30 s), 2 the game's step every frame (at
 	/// most 1/30 s).
 	pub fn pace_phys() -> u64 {
-		get(185)
+		get(Id::pace_phys)
 	}
 
 	/// Whether the window's display is taken as a variable-refresh one (G-Sync, FreeSync):
 	/// 2 as the driver or the display clock says (`vrr`), 1 always, 0 never.
 	pub fn vrr() -> u64 {
-		get(186)
+		get(Id::vrr)
 	}
 
 	/// On the display's grid, the title's vblank ticks this many microseconds before the
@@ -2535,7 +1607,7 @@ pub mod tune {
 	/// refresh sooner, where presents go straight to the screen; PACING.md "Open" 3); 0 (the
 	/// default): 300 us after it.
 	pub fn tick_lead() -> u64 {
-		get(187)
+		get(Id::tick_lead)
 	}
 
 	/// Whether translations get `rdna::translate::Spec::hw_bounds` (scalar
@@ -2552,14 +1624,14 @@ pub mod tune {
 	/// 2026-10-23).
 	#[inline]
 	pub fn acm_reverb() -> bool {
-		get(113) != 0
+		get(Id::acm_reverb) != 0
 	}
 
 	/// The graphics CP's label waits of 1 ms or more still to be logged in
 	/// detail (`tune trace_waits <n>`: the next n, wherever they happen;
 	/// `DS_TRACE_WAITS=<queue>` logs a queue's first 200 from the start).
 	pub fn take_trace_waits() -> bool {
-		get(114) > 0 && count_down("trace_waits")
+		get(Id::trace_waits) > 0 && count_down("trace_waits")
 	}
 
 	/// The graphics CP's planning of parallel runs without its costliest
@@ -2568,7 +1640,7 @@ pub mod tune {
 	/// the instance-offset slot's last answer reused; 0: as before (A/B).
 	#[inline]
 	pub fn plan_fast() -> bool {
-		get(115) != 0
+		get(Id::plan_fast) != 0
 	}
 
 	/// Programs compiled in the background at their first use, their
@@ -2583,7 +1655,7 @@ pub mod tune {
 	/// ms a frame for minutes; FINDINGS.md 2026-10-24).
 	#[inline]
 	pub fn async_particles() -> u64 {
-		get(116)
+		get(Id::async_particles)
 	}
 
 	/// A dispatch's new VRAM shadows get the guest data in the batch's
@@ -2596,7 +1668,7 @@ pub mod tune {
 	/// a barrier between). 0: as before.
 	#[inline]
 	pub fn shadow_pre() -> bool {
-		get(117) != 0
+		get(Id::shadow_pre) != 0
 	}
 
 	/// The fewest bytes a read-only binding inside a range GPU work writes
@@ -2606,7 +1678,7 @@ pub mod tune {
 	/// copied back for every reading batch (a vista: ~54 MB a frame).
 	#[inline]
 	pub fn home_read_min() -> u64 {
-		match get(118) {
+		match get(Id::home_read_min) {
 			0 => pre_max() + 1,
 			v => v,
 		}
@@ -2620,7 +1692,7 @@ pub mod tune {
 	/// most 12 MiB: both copies fit a segment of `SHADOW_BYTES`).
 	#[inline]
 	pub fn shadow_max() -> u64 {
-		get(119).min(12 << 20)
+		get(Id::shadow_max).min(12 << 20)
 	}
 
 	/// Logical CPUs the compute queues' command processors run on (`prio`):
@@ -2631,14 +1703,14 @@ pub mod tune {
 	/// changes where there is one such group), else a decimal mask.
 	#[inline]
 	pub fn acb_cpus() -> u64 {
-		get(120)
+		get(Id::acb_cpus)
 	}
 
 	/// Logical CPUs (a decimal mask) of queue 0x50's command processor
 	/// alone; 0: as the other compute queues (`acb_cpus`).
 	#[inline]
 	pub fn acb50_cpus() -> u64 {
-		get(123)
+		get(Id::acb50_cpus)
 	}
 
 	/// A write-watched home's check for CPU writes queries its pages with
@@ -2646,7 +1718,7 @@ pub mod tune {
 	/// lock, as before).
 	#[inline]
 	pub fn home_check_unlocked() -> bool {
-		get(124) != 0
+		get(Id::home_check_unlocked) != 0
 	}
 
 	/// A write-watched home's check for CPU writes covers the 2 MiB windows
@@ -2654,7 +1726,7 @@ pub mod tune {
 	/// at once, as before).
 	#[inline]
 	pub fn home_check_win() -> bool {
-		get(125) != 0
+		get(Id::home_check_win) != 0
 	}
 
 	/// GPU-resolved chains (RENDERER.md "GPU-resolved item passes"): 0 off,
@@ -2665,7 +1737,7 @@ pub mod tune {
 	/// only (since 2026-11-18: 1 hung the GPU twice under front end 2 with the
 	/// item culls GPU-resolved, FINDINGS.md 2026-11-18).
 	pub fn gpu_chains() -> u64 {
-		get(126)
+		get(Id::gpu_chains)
 	}
 
 	/// A forwarded copy's entry also accepts, as words memory holds before
@@ -2675,7 +1747,7 @@ pub mod tune {
 	/// the entry as the title's rewrite).
 	#[inline]
 	pub fn forward_earlier() -> bool {
-		get(127) != 0
+		get(Id::forward_earlier) != 0
 	}
 
 	/// The graphics CP forwards the per-view copies it records past a
@@ -2684,7 +1756,7 @@ pub mod tune {
 	/// waited for the GPU).
 	#[inline]
 	pub fn forward_held() -> bool {
-		get(128) != 0
+		get(Id::forward_held) != 0
 	}
 
 	/// While most of a label's recent stretches past its waits were
@@ -2692,7 +1764,7 @@ pub mod tune {
 	/// wait on it is gone past (a probe); 0: every one.
 	#[inline]
 	pub fn past_backoff() -> u64 {
-		get(129)
+		get(Id::past_backoff)
 	}
 
 	/// Batches the submission thread takes at once when that many are queued
@@ -2701,7 +1773,7 @@ pub mod tune {
 	/// (alone that measured x0.985-0.989, TRIED.md).
 	#[inline]
 	pub fn submit_coalesce() -> u64 {
-		get(130)
+		get(Id::submit_coalesce)
 	}
 
 	/// Front end 2: at its label a stretch past a label wait whose checks
@@ -2711,34 +1783,34 @@ pub mod tune {
 	/// (`Exec::past_current_for`; 0: kept unchecked, as before 2026-10-29,
 	/// when 59% of the vista's stretches bound such pages).
 	pub fn past_check() -> bool {
-		get(131) != 0
+		get(Id::past_check) != 0
 	}
 
 	/// Front end 2: a stretch past a label wait uploads the pages of its
 	/// small bindings written within their hot window as they are when it
 	/// runs, whatever its checks found (`fe2::hot_pages`; 0: as checked).
 	pub fn past_hot() -> bool {
-		get(132) != 0
+		get(Id::past_hot) != 0
 	}
 
 	/// Flips a read that dropped a stretch past a label wait stops later
 	/// stretches before it (doubled each time it drops one again, up to
 	/// 32x); 0: for the rest of the session, as before 2026-10-29.
 	pub fn past_conflict_hold() -> u64 {
-		get(133)
+		get(Id::past_conflict_hold)
 	}
 
 	/// The window (pages, whole 64-page words) a front end 2 take of at
 	/// most 16 pages widens over the GPU-written pages around it
 	/// (`fe2::widen`; 64: its word, as before 2026-10-29).
 	pub fn fe2_wide_pages() -> u64 {
-		get(134)
+		get(Id::fe2_wide_pages)
 	}
 
 	/// The shortest run the parallel planner splits whatever `par_min` and
 	/// `par_min_compute` say (`par::floor`; 48 as before 2026-10-29).
 	pub fn par_floor() -> u64 {
-		get(135)
+		get(Id::par_floor)
 	}
 
 	/// Timing only (a title thread that sees a label may read data older
@@ -2746,7 +1818,7 @@ pub mod tune {
 	/// GPU performs; what the batch's work wrote reaches guest memory at its
 	/// close (the upper bound of write-backs only where the CPU reads).
 	pub fn fe2_cpw_close() -> bool {
-		get(136) != 0
+		get(Id::fe2_cpw_close) != 0
 	}
 
 	/// Front end 2 (default since 2026-10-29: +2.5% at the vista over four
@@ -2759,14 +1831,14 @@ pub mod tune {
 	/// title thread may poll them). Left open: a title thread polling a label
 	/// our CPs wait on too, and reading data before the batch completes.
 	pub fn fe2_cpw_waited() -> bool {
-		get(137) != 0
+		get(Id::fe2_cpw_waited) != 0
 	}
 
 	/// Diagnosis: ns of spin at each draw and dispatch of the executors
 	/// `ballast_at` names (`exec::ballast`; live).
 	#[inline]
 	pub fn ballast_ns() -> u64 {
-		get(148)
+		get(Id::ballast_ns)
 	}
 
 	/// Diagnosis: the executor kinds `ballast_ns` spins in (bit 0 the
@@ -2776,7 +1848,7 @@ pub mod tune {
 	/// rest; live).
 	#[inline]
 	pub fn ballast_at() -> u64 {
-		get(149)
+		get(Id::ballast_at)
 	}
 
 	/// Ordered async compute (RENDERER.md "Ordered async compute"; the
@@ -2791,7 +1863,7 @@ pub mod tune {
 	/// the timeline (`after #seq (xq ...)`, `tools/schedmodel.py`).
 	#[inline]
 	pub fn async_compute() -> u64 {
-		get(150)
+		get(Id::async_compute)
 	}
 
 	/// Image eviction (`images::maybe_evict`) counts other processes'
@@ -2801,7 +1873,7 @@ pub mod tune {
 	/// shares, if lower); 0: the budget alone, as before 2026-11-02.
 	#[inline]
 	pub fn vram_others() -> u64 {
-		get(151)
+		get(Id::vram_others)
 	}
 
 	/// Front end 2's mirror words no placement covered in this many flips
@@ -2809,7 +1881,7 @@ pub mod tune {
 	/// 5 s on the completion thread); 0: never. Live.
 	#[inline]
 	pub fn mirror_cold() -> u64 {
-		get(152)
+		get(Id::mirror_cold)
 	}
 
 	/// Buffer-delta draws (`exec::draw`, RENDERER.md): a draw right after a
@@ -2820,7 +1892,7 @@ pub mod tune {
 	/// compared (differences counted and logged; a diagnosis). Live.
 	#[inline]
 	pub fn buffer_delta() -> u64 {
-		get(153)
+		get(Id::buffer_delta)
 	}
 
 	/// LOD statistics of compute programs in rotation (as `lod_late` does
@@ -2834,7 +1906,7 @@ pub mod tune {
 	/// prepared.
 	#[inline]
 	pub fn lod_cs() -> u64 {
-		get(154)
+		get(Id::lod_cs)
 	}
 
 	/// Exact ballast in the translations (diagnosis: what a form costs live,
@@ -2847,7 +1919,7 @@ pub mod tune {
 	/// an in-run A/B needs warm pipelines for both values.
 	#[inline]
 	pub fn tr_ballast() -> u64 {
-		get(155)
+		get(Id::tr_ballast)
 	}
 
 	/// Stage preparations memoized by packet during replay iterations
@@ -2856,7 +1928,7 @@ pub mod tune {
 	/// processor's, 2 every recording thread's.
 	#[inline]
 	pub fn prep_memo() -> u64 {
-		get(156)
+		get(Id::prep_memo)
 	}
 
 	/// A dry run of a take per title submission (diagnosis,
@@ -2865,7 +1937,7 @@ pub mod tune {
 	/// (coalesced), without resetting (`fe2::fe3_scan_dry`).
 	#[inline]
 	pub fn fe3_scan() -> u64 {
-		get(157)
+		get(Id::fe3_scan)
 	}
 
 	/// The uncapped frame rate (the PC tab's Frame Rate Limit, Uncapped): the vblank thread
@@ -2875,7 +1947,7 @@ pub mod tune {
 	/// the rate. Live (scripts switch it in-run).
 	#[inline]
 	pub fn uncapped() -> bool {
-		get(158) != 0
+		get(Id::uncapped) != 0
 	}
 
 	/// GPU-performed CP writes (WRITE_DATA) without the full barrier after
@@ -2887,7 +1959,7 @@ pub mod tune {
 	/// 0: a full barrier on both sides (as before 2026-11-09). Live.
 	#[inline]
 	pub fn cpw_lazy() -> bool {
-		get(159) != 0
+		get(Id::cpw_lazy) != 0
 	}
 
 	/// Diagnosis (live, exact: only GPU time and order added): after a
@@ -2897,7 +1969,7 @@ pub mod tune {
 	/// time at write-backs' places in frames (FINDINGS.md 2026-10-31
 	/// evening, 2026-11-09).
 	pub fn wb_probe() -> u64 {
-		get(160)
+		get(Id::wb_probe)
 	}
 
 	/// Where `wb_probe` adds its work: 0 after every write-back, 1 only at
@@ -2905,7 +1977,7 @@ pub mod tune {
 	/// 2 only before their GPU-performed CP writes, 3 only at the workers'
 	/// chunk batches' closes (`Exec::fe2_scatter_at`).
 	pub fn wb_probe_site() -> u64 {
-		get(161)
+		get(Id::wb_probe_site)
 	}
 
 	/// Unbounded stage bindings (base pointers whose loads the translation
@@ -2916,7 +1988,7 @@ pub mod tune {
 	/// MiB as before 2026-11-09 night. Live.
 	#[inline]
 	pub fn unb_bound() -> bool {
-		get(162) != 0
+		get(Id::unb_bound) != 0
 	}
 
 	/// The recording path rebuilt (R2, ROUTE60.md 2026-11-10 afternoon):
@@ -2926,7 +1998,7 @@ pub mod tune {
 	/// the vista level; 0: the earlier path, for A/Bs).
 	#[inline(always)]
 	pub fn r2() -> bool {
-		get(164) != 0
+		get(Id::r2) != 0
 	}
 
 	/// Bumped by every switch change after boot (`set`, `set_default`):
@@ -2946,7 +2018,7 @@ pub mod tune {
 	/// so the LOD statistics' atomics had every rasterized fragment shaded.
 	/// Read when a pixel program is prepared.
 	pub fn early_auto() -> bool {
-		get(138) != 0
+		get(Id::early_auto) != 0
 	}
 
 	/// Timing only at 0 (GPU writes then never reach guest memory: the
@@ -2954,7 +2026,7 @@ pub mod tune {
 	/// translations, with the write-backs they feed): translations leave
 	/// front end 2's write marks out. Read when a stage is prepared.
 	pub fn write_marks() -> bool {
-		get(139) != 0
+		get(Id::write_marks) != 0
 	}
 
 	/// The mirror's backing granule in pages of 64 KiB (a power of two; 0,
@@ -2963,7 +2035,7 @@ pub mod tune {
 	/// bind with whatever other threads claimed meanwhile
 	/// (`resident::back_in`).
 	pub fn fe2_back_granule() -> u64 {
-		get(147)
+		get(Id::fe2_back_granule)
 	}
 
 	/// LOD statistics of pixel programs whose depth tests stay after the
@@ -2981,7 +2053,7 @@ pub mod tune {
 	/// (diagnosis): none measures, so the title's texture streaming lacks
 	/// those textures' statistics.
 	pub fn lod_late() -> u64 {
-		get(140)
+		get(Id::lod_late)
 	}
 
 	/// With `lod_late` 1: draws binding no texture whose T# enables
@@ -2990,7 +2062,7 @@ pub mod tune {
 	/// at 1-3, -2.1% of a replayed frame's GPU time, FINDINGS.md
 	/// 2026-10-30 midday); 0: every draw keeps them (the reference).
 	pub fn lod_skip() -> bool {
-		get(141) != 0
+		get(Id::lod_skip) != 0
 	}
 
 	/// Front end 2 stage F4's first step: uploads of 2D and array textures
@@ -3007,7 +2079,7 @@ pub mod tune {
 	/// 8 since 2026-10-30 (Castlewall's arrival and the 1-1 walks, FINDINGS.md
 	/// 2026-10-30 evening); 0: all detiled on the CPU.
 	pub fn gpu_detile() -> u64 {
-		get(142)
+		get(Id::gpu_detile)
 	}
 
 	/// Timing only at 0 (GPU writes then never reach guest memory; replays
@@ -3017,7 +2089,7 @@ pub mod tune {
 	/// what the marks cost (diagnosis, 2026-10-31). Read when a stage is
 	/// prepared.
 	pub fn mark_touch() -> bool {
-		get(143) != 0
+		get(Id::mark_touch) != 0
 	}
 
 	/// Texture uploads detiled on the CPU that waited for their transfer on
@@ -3028,7 +2100,7 @@ pub mod tune {
 	/// 24% less hitch time, level loads' hitches lower, content drawn
 	/// sooner; FINDINGS.md); 0 waits for each transfer as before.
 	pub fn upload_batch() -> bool {
-		get(144) != 0
+		get(Id::upload_batch) != 0
 	}
 
 	/// Batches recorded into lists that the submission thread replays into
@@ -3040,7 +2112,7 @@ pub mod tune {
 	/// -6.6%, +1% at the vista, Castlewall +2%; 2 lost 1.2% in replays:
 	/// FINDINGS.md).
 	pub fn record_defer() -> u64 {
-		get(145)
+		get(Id::record_defer)
 	}
 
 	/// A large zero fill under front end 2 stores into guest memory only
@@ -3051,12 +2123,12 @@ pub mod tune {
 	/// vista frame, in front of a label). Live; default 1 since 2026-10-31
 	/// (the vista +3%, GPU busy -1.8 ms a frame; tour clean: FINDINGS.md).
 	pub fn fill_partial() -> bool {
-		get(146) != 0
+		get(Id::fill_partial) != 0
 	}
 
 	/// A switch's value by name; None if unknown.
 	pub fn value(name: &str) -> Option<u64> {
-		ALL.iter().position(|t| t.name == name).map(get)
+		ALL.iter().position(|t| t.name == name).map(get_at)
 	}
 
 	/// Sets a switch by name; false if unknown.
