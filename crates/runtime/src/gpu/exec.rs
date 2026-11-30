@@ -1334,7 +1334,7 @@ fn push_fits(stages: &[&Prepared]) -> bool {
 
 /// Pipelines with push descriptor layouts are cached under keys of their
 /// own (others are the same pipeline in either setting).
-fn push_key(key: u64, push: bool) -> u64 {
+pub(super) fn push_key(key: u64, push: bool) -> u64 {
 	if push {
 		key ^ 0x9E37_79B9_7F4A_7C15
 	} else {

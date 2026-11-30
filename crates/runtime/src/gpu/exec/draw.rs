@@ -1392,6 +1392,11 @@ pub(crate) fn precompile_gfx_translations(
 	if crate::gpu::pcache::crashed_skip('g', hkey) {
 		return None;
 	}
+	// (A recompile of the pipelines sessions used: the others are left to the game.)
+	if super::super::compbench::used_only() && !super::super::pipeuse::recent(hkey) {
+		super::super::compbench::USED_SKIPS.fetch_add(1, Ordering::Relaxed);
+		return Some(false);
+	}
 	// (Kept alive only when a recent session used it; else made through the
 	// store and let go when the store lacks it: `precompile_or_warm`.)
 	if !(keep_ok && super::super::pipeuse::recent(hkey)) {

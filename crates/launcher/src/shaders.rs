@@ -886,6 +886,13 @@ fn marker(app: &App) -> PathBuf {
 }
 
 /// The self-play's stages and how they ended (`record`).
+/// Whether sessions recorded the pipelines they used (`gpu::pipeuse`'s file beside the
+/// shader-spec store).
+fn has_usage(app: &App) -> bool {
+	std::fs::metadata(app.paths.shaders().join("shader-specs.txt.used"))
+		.is_ok_and(|m| m.len() > 0)
+}
+
 fn played_file(app: &App) -> PathBuf {
 	app.paths.shaders().join("played.txt")
 }
@@ -1960,6 +1967,13 @@ fn begin(app: &mut App, step: Step) -> bool {
 		.current_dir(&app.paths.exe_dir);
 	if app.shaders.untrusted {
 		cmd.env("DS_STORE_UNTRUSTED", "1");
+	}
+	// A recompile after a driver or Regaliant update (the self-play already ran for this card):
+	// only the pipelines a session has used, any session (`DS_PIPE_RECENT`); about half of a
+	// full precompile was never used and is left to the game's first use.
+	if step == Step::Compute && played_ended(&played(app)) && has_usage(app) {
+		cmd.env("DS_PRECOMPILE_USED", "1")
+			.env("DS_PIPE_RECENT", "1000000");
 	}
 	if step == Step::NewGame && app.shaders.newgame_no_list {
 		cmd.env("DS_PREPARE_BACKGROUND", "0");
