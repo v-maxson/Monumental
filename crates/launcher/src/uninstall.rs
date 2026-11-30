@@ -1,10 +1,10 @@
-//! Uninstall: removes what Regaliant added to this PC, asking first, and the saves only when the
+//! Uninstall: removes what Monumental added to this PC, asking first, and the saves only when the
 //! player says so (issue #19 and the user's request of 2026-11-25).
 //!
 //! - Removed: the program files the package holds, by name only (`PACKAGE_FILES`: a player may have
 //!   put the package in a folder with other files, even the game's), the prepared shaders, logs and
 //!   the game's runtime folders (the cache folder), and the settings (the user folder).
-//! - Kept always: the game's folder and its .zar archive (Regaliant only reads them), add-on
+//! - Kept always: the game's folder and its .zar archive (Monumental only reads them), add-on
 //!   packages ("Add-ons" folders: the player's own), the player's own `nvngx_dlss.dll`.
 //! - Saves (each Save Folder's saves, the save backups, the PS5 Saves import folder, the trophy
 //!   progress): kept unless the player chooses to delete them.
@@ -21,7 +21,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 /// The files a package holds besides the launcher itself (`scripts\package.ps1`'s allowlist).
 pub(crate) const PACKAGE_FILES: &[&str] = &[
-	"regaliant.exe",
+	"monumental.exe",
 	"README.txt",
 	"upscalers\\libxess.dll",
 	"upscalers\\libxess.license.txt",
@@ -88,7 +88,7 @@ fn kept_name(name: &str, keep: &[&str]) -> bool {
 }
 
 /// Whether `p` must stay whatever folder it is in: a game archive (.zar), or the game folder the
-/// launcher uses or a folder holding it (a player may have put the game inside Regaliant's own
+/// launcher uses or a folder holding it (a player may have put the game inside Monumental's own
 /// folders; the review of 2026-11-25 night).
 fn protected(p: &Path, game: Option<&Path>) -> bool {
 	if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zar")) {
@@ -155,7 +155,7 @@ fn saves_found(places: &[PathBuf]) -> bool {
 		.any(|p| std::fs::read_dir(p).is_ok_and(|mut rd| rd.next().is_some()))
 }
 
-/// Whether `p` is Regaliant's own folder: the `user` folder beside the programs. Nothing else is
+/// Whether `p` is Monumental's own folder: the `user` folder beside the programs. Nothing else is
 /// cleared.
 fn ours(paths: &Paths, p: &Path) -> bool {
 	match paths.layout {
@@ -211,7 +211,7 @@ pub fn run(app: &mut App) {
 	}
 	let data = human(size_of(&paths.user));
 	let text = format!(
-		"Uninstall Regaliant from this PC?\n\nThis removes its program files, its prepared shaders, logs and settings ({data}).\n\nYour game files and add-ons are not touched."
+		"Uninstall Monumental from this PC?\n\nThis removes its program files, its prepared shaders, logs and settings ({data}).\n\nYour game files and add-ons are not touched."
 	);
 	if unsafe {
 		crate::ui::message(
@@ -242,7 +242,7 @@ pub fn run(app: &mut App) {
 	}
 	let (failed, kept) = perform(&paths, delete_saves);
 	let mut text = if failed.is_empty() {
-		"Regaliant was removed.".to_string()
+		"Monumental was removed.".to_string()
 	} else {
 		format!("Some files could not be removed:\n{}", failed.join("\n"))
 	};
@@ -323,13 +323,13 @@ fn show_folder(exe_dir: &Path) {
 mod tests {
 	use super::*;
 
-	/// A portable install in a temporary folder: everything Regaliant adds goes, the saves only
-	/// when asked, while add-ons, the player's DLSS file, a game folder, an archive and another
-	/// file beside the programs stay.
+	/// A portable install in a temporary folder: everything Monumental adds goes, the saves
+	/// only when asked, while add-ons, the player's DLSS file, a game folder, an
+	/// archive and another file beside the programs stay.
 	#[test]
 	fn removes_only_its_own() {
 		let root = std::env::temp_dir()
-			.join(format!("regaliant-uninstall-test-{}", std::process::id()));
+			.join(format!("monumental-uninstall-test-{}", std::process::id()));
 		let _ = std::fs::remove_dir_all(&root);
 		let put = |p: &str| {
 			let f = root.join(p);
@@ -337,8 +337,8 @@ mod tests {
 			std::fs::write(f, b"x").unwrap();
 		};
 		let programs = [
-			"regaliant.exe",
-			"regaliant-launcher.exe",
+			"monumental.exe",
+			"monumental-launcher.exe",
 			"README.txt",
 			"upscalers/libxess.dll",
 			"upscalers/nvngx_dlss.dll",
@@ -369,13 +369,13 @@ mod tests {
 				.as_bytes(),
 		)
 		.unwrap();
-		let paths = Paths::for_exe(&root.join("regaliant-launcher.exe"));
+		let paths = Paths::for_exe(&root.join("monumental-launcher.exe"));
 		assert_eq!(paths.layout, Layout::Portable);
 		assert!(saves_found(&save_places(&paths)));
 		let (failed, kept) = perform(&paths, false);
 		assert!(failed.is_empty(), "{failed:?}");
 		for gone in [
-			"regaliant.exe",
+			"monumental.exe",
 			"README.txt",
 			"upscalers/libxess.dll",
 			"upscalers/sl.dlss.dll",
@@ -394,7 +394,7 @@ mod tests {
 			"PPSA01341-app0/eboot.bin",
 			"game.zar",
 			"notes.txt",
-			"regaliant-launcher.exe",
+			"monumental-launcher.exe",
 		];
 		for stays in always.iter().chain(&[
 			"user/saves/u/SAVEDATA0PlayerProfile0/USR-DATA",

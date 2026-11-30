@@ -2757,7 +2757,7 @@ pub fn player_error(text: &str) {
 			.chain(std::iter::once(0))
 			.collect::<Vec<u16>>()
 	};
-	let (t, m) = (w("Regaliant"), w(text));
+	let (t, m) = (w("Monumental"), w(text));
 	unsafe {
 		MessageBoxW(
 			std::ptr::null_mut(),
@@ -3014,7 +3014,7 @@ fn instance_name(cfg: &Config) -> Vec<u16> {
 			}
 		})
 		.collect();
-	format!("Local\\Regaliant_{key}")
+	format!("Local\\Monumental_{key}")
 		.encode_utf16()
 		.chain(std::iter::once(0))
 		.collect()
@@ -3527,8 +3527,8 @@ This happens when other software takes that range. Restart the PC and try again.
 	log::TRACE_HLE.store(cfg.trace, std::sync::atomic::Ordering::Relaxed);
 	hle::LENIENT_IMPORTS.store(cfg.lenient, std::sync::atomic::Ordering::Relaxed);
 	info!(
-		"Regaliant {} (build {}) | run dir {} | TLS slot {} | host heap: {} | guest write watch: {}",
-		env!("REGALIANT_VERSION"),
+		"Monumental {} (build {}) | run dir {} | TLS slot {} | host heap: {} | guest write watch: {}",
+		env!("MONUMENTAL_VERSION"),
 		build_id(),
 		cfg.run_dir.display(),
 		slot,
@@ -3639,7 +3639,7 @@ This happens when other software takes that range. Restart the PC and try again.
 		println!(
 			"version = {}",
 			std::env::var("DS_SIM_VERSION")
-				.unwrap_or_else(|_| env!("REGALIANT_VERSION").to_string())
+				.unwrap_or_else(|_| env!("MONUMENTAL_VERSION").to_string())
 		);
 		// (`DS_SIM_CHECK_DELAY_S=<s>`, a test of a slow PC's check: the answer that many
 		// seconds later, the process and its session lock held meanwhile,
@@ -3736,7 +3736,7 @@ This happens when other software takes that range. Restart the PC and try again.
 		(None, None) => gpu::pcache::set_dir(cache_root.join("pipelines")),
 	}
 	if !cfg.headless {
-		if let Err(e) = gpu::vk::present::init("Regaliant - Demon's Souls") {
+		if let Err(e) = gpu::vk::present::init("Monumental - Demon's Souls") {
 			warn!("no presentation window: {e}");
 		}
 	}

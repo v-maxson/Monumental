@@ -38,18 +38,18 @@ pub const ID_UPDATE: i32 = 908;
 pub const ID_CHECK_UPDATES: i32 = 909;
 
 /// The newest release's document on GitHub.
-const LATEST: &str = "https://api.github.com/repos/SulphurS16/Regaliant/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/v-maxson/Monumental/releases/latest";
 /// The public half of the key the release zips are signed with.
 const PUBLIC_KEY_PEM: &str = include_str!("../update-public-key.pem");
 /// The largest zip taken (a package is ~100 MB).
 const MAX_ZIP: u64 = 1 << 30;
 /// The update's folders in the install; each holds `MARKER`, and only such folders are removed.
-const STAGE_PREFIX: &str = ".regaliant-update-";
-const BACKUP_PREFIX: &str = ".regaliant-backup-";
-const ROLLED_PREFIX: &str = ".regaliant-rolled-back-";
-const MARKER: &str = ".regaliant-folder";
+const STAGE_PREFIX: &str = ".monumental-update-";
+const BACKUP_PREFIX: &str = ".monumental-backup-";
+const ROLLED_PREFIX: &str = ".monumental-rolled-back-";
+const MARKER: &str = ".monumental-folder";
 /// The swap's journal in the install: written before its first move, gone after its last.
-const JOURNAL: &str = ".regaliant-update-journal.txt";
+const JOURNAL: &str = ".monumental-update-journal.txt";
 /// How long the old launcher waits for the new one to come up before putting itself back.
 const START_WAIT_MS: u32 = 60_000;
 
@@ -171,7 +171,7 @@ fn make_ours(dir: &Path) -> Result<(), String> {
 	std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
 	std::fs::write(
 		dir.join(MARKER),
-		"Made by the Regaliant launcher's update. It removes this folder itself.\r\n",
+		"Made by the Monumental launcher's update. It removes this folder itself.\r\n",
 	)
 	.map_err(|e| format!("{}: {e}", dir.display()))
 }
@@ -238,7 +238,7 @@ fn valid_name(n: &str) -> Option<String> {
 	let lower = n.to_ascii_lowercase();
 	if lower.starts_with("user\\")
 		|| lower == "upscalers\\nvngx_dlss.dll"
-		|| lower.starts_with(".regaliant-")
+		|| lower.starts_with(".monumental-")
 	{
 		return None;
 	}
@@ -256,7 +256,7 @@ pub fn build(app: &mut App) {
 		ui::show(btn, false);
 		let r = (16, 408, 748, 24);
 		let c = b.check(
-			"Check for a new version of Regaliant at every start",
+			"Check for a new version of Monumental at every start",
 			r,
 			ID_CHECK_UPDATES,
 		);
@@ -380,7 +380,7 @@ fn offer_from(v: &serde_json::Value, current: &str) -> Result<Option<Offer>, Str
 	let version = format!("{}.{}.{}", new.0, new.1, new.2);
 	let assets = v["assets"].as_array().ok_or("the release has no files")?;
 	let find = |name: &str| assets.iter().find(|a| a["name"].as_str() == Some(name));
-	let zip_name = format!("Regaliant-{version}.zip");
+	let zip_name = format!("Monumental-{version}.zip");
 	let (Some(zip), Some(sig)) = (find(&zip_name), find(&format!("{zip_name}.sig"))) else {
 		return Err(format!("{version} is out without a signed {zip_name}"));
 	};
@@ -458,7 +458,7 @@ fn checked(app: &mut App) {
 			log(app, &format!("{} is out (this is {VERSION})", o.version));
 			if unsafe { ui::get_text(app.status) }.is_empty() {
 				app.set_status(&format!(
-					"Regaliant {} is out. Update downloads it and restarts the launcher.",
+					"Monumental {} is out. Update downloads it and restarts the launcher.",
 					o.version
 				));
 			}
@@ -532,7 +532,7 @@ fn update(app: &mut App) {
 		return;
 	}
 	let t = format!(
-		"Download Regaliant {} ({} MB) and update?\n\nThe launcher restarts when it is done. Saves, settings and prepared shaders are kept.",
+		"Download Monumental {} ({} MB) and update?\n\nThe launcher restarts when it is done. Saves, settings and prepared shaders are kept.",
 		o.version,
 		(o.zip_size + (1 << 19)) >> 20
 	);
@@ -553,7 +553,7 @@ fn update(app: &mut App) {
 		staging_dir(&app.paths.exe_dir, &o.version),
 	);
 	log(app, &format!("downloading {}", o.version));
-	let status = format!("Downloading Regaliant {}.", o.version);
+	let status = format!("Downloading Monumental {}.", o.version);
 	std::thread::spawn(move || {
 		let r = fetch(&o, &dir, &staging, &done, &step);
 		*result.lock().unwrap() = Some(r);
@@ -574,13 +574,13 @@ pub fn tick(app: &mut App) {
 	let Some(r) = r else {
 		let status = match job.step.load(Relaxed) {
 			0 => format!(
-				"Downloading Regaliant {}: {} of {} MB.",
+				"Downloading Monumental {}: {} of {} MB.",
 				job.version,
 				job.done.load(Relaxed) >> 20,
 				(job.total + (1 << 19)) >> 20
 			),
-			1 => format!("Checking the download of Regaliant {}.", job.version),
-			_ => format!("Unpacking Regaliant {}.", job.version),
+			1 => format!("Checking the download of Monumental {}.", job.version),
+			_ => format!("Unpacking Monumental {}.", job.version),
 		};
 		app.set_status(&status);
 		return;
@@ -601,7 +601,7 @@ pub fn tick(app: &mut App) {
 		Err(e) => {
 			log(app, &format!("{} not installed: {e}", job.version));
 			app.set_status(&format!(
-				"The update did not complete: {e}. Regaliant {VERSION} stays."
+				"The update did not complete: {e}. Monumental {VERSION} stays."
 			));
 		}
 	}
@@ -618,7 +618,7 @@ fn fetch(
 	step: &AtomicU64,
 ) -> Result<(PathBuf, Vec<String>), String> {
 	std::fs::create_dir_all(dir).map_err(|e| format!("the download folder: {e}"))?;
-	let zip = dir.join(format!("Regaliant-{}.zip", o.version));
+	let zip = dir.join(format!("Monumental-{}.zip", o.version));
 	let part = zip.with_extension("zip.part");
 	// (Earlier versions' leftovers go.)
 	for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -656,7 +656,7 @@ fn fetch(
 				Ok(names)
 			}
 			Some(v) => Err(format!(
-				"the download holds Regaliant {}.{}.{}, not {}",
+				"the download holds Monumental {}.{}.{}, not {}",
 				v.0, v.1, v.2, o.version
 			)),
 			None => Err("the download does not name its version".into()),
@@ -668,12 +668,12 @@ fn fetch(
 	.map(|n| (staging.to_path_buf(), n))
 }
 
-/// The version a package's README names on its first line ("Regaliant X.Y.Z - ...").
+/// The version a package's README names on its first line ("Monumental X.Y.Z - ...").
 fn readme_version(dir: &Path) -> Option<(u32, u32, u32)> {
 	let t = std::fs::read_to_string(dir.join("README.txt")).ok()?;
 	let first = t.trim_start_matches('\u{feff}').lines().next()?;
 	parse_version(
-		first.strip_prefix("Regaliant ")?
+		first.strip_prefix("Monumental ")?
 			.split_whitespace()
 			.next()?,
 	)
@@ -797,7 +797,8 @@ fn verify_with(key: &[u8; 32], data: &[u8], sig: &[u8]) -> Result<(), String> {
 	let sig = ed25519_compact::Signature::from_slice(sig)
 		.map_err(|_| "the signature is not one".to_string())?;
 	pk.verify(data, &sig).map_err(|_| {
-		"the download's signature does not match: it is not a Regaliant release".to_string()
+		"the download's signature does not match: it is not a Monumental release"
+			.to_string()
 	})
 }
 
@@ -897,7 +898,7 @@ fn swap(
 			.unwrap_or_default()
 	};
 	let mut j = format!(
-		"regaliant update journal\nincoming = {}\nbackup = {}\n",
+		"monumental update journal\nincoming = {}\nbackup = {}\n",
 		file(incoming),
 		file(backup)
 	);
@@ -986,7 +987,7 @@ fn recover_at(paths: &dsconfig::paths::Paths) -> Option<String> {
 		}
 	}
 	let dir = |v: Option<String>| {
-		v.filter(|n| n.starts_with(".regaliant-") && !n.contains(['\\', '/', ':']))
+		v.filter(|n| n.starts_with(".monumental-") && !n.contains(['\\', '/', ':']))
 			.map(|n| install.join(n))
 	};
 	let (Some(incoming), Some(backup)) = (dir(incoming), dir(backup)) else {
@@ -1044,7 +1045,7 @@ fn files_under(dir: &Path) -> Vec<String> {
 	out
 }
 
-/// The unpacked version goes in: the installed package files into `.regaliant-backup-<this
+/// The unpacked version goes in: the installed package files into `.monumental-backup-<this
 /// version>`, the new ones in their place, the new launcher started.
 fn install(app: &mut App, s: &Staged) {
 	// (The launcher's own check of the game first: it runs the game's program for a moment.)
@@ -1068,7 +1069,7 @@ fn install(app: &mut App, s: &Staged) {
 	if let Err(e) = swap(&install, &s.dir, &s.names, &out, &backup) {
 		log(app, &format!("{} not installed: {e}", s.version));
 		app.set_status(&format!(
-			"The update could not be installed: {e}. Regaliant {VERSION} stays."
+			"The update could not be installed: {e}. Monumental {VERSION} stays."
 		));
 		return;
 	}
@@ -1183,7 +1184,7 @@ fn spawn_quiet(cmd: &mut std::process::Command) -> std::io::Result<std::process:
 }
 
 fn ready_event_name(pid: u32) -> String {
-	format!("Local\\RegaliantUpdateReady-{pid}")
+	format!("Local\\MonumentalUpdateReady-{pid}")
 }
 
 /// A launcher started by an update (`--after-update <pid>`), its window shown: tells the one that
@@ -1235,7 +1236,7 @@ fn started(app: &mut App, ok: bool) {
 				&format!("{} did not come up: {} put back", h.to, h.from),
 			);
 			format!(
-				"Regaliant {} did not start, so Regaliant {} is back. Please report this.",
+				"Monumental {} did not start, so Monumental {} is back. Please report this.",
 				h.to, h.from
 			)
 		}
@@ -1248,7 +1249,7 @@ fn started(app: &mut App, ok: bool) {
 				),
 			);
 			format!(
-				"Regaliant {} did not start, and Regaliant {} could not be put back: {e}",
+				"Monumental {} did not start, and Monumental {} could not be put back: {e}",
 				h.to, h.from
 			)
 		}
@@ -1260,8 +1261,8 @@ fn started(app: &mut App, ok: bool) {
 }
 
 /// Roll back: the backup's version goes back in, the current one into
-/// `.regaliant-rolled-back-<version>` (removed at the next start). The earlier launcher may have no
-/// update code of its own, so this one's window goes before it starts (one launcher at a time).
+/// `.monumental-rolled-back-<version>` (removed at the next start). The earlier launcher may have
+/// no update code of its own, so this one's window goes before it starts (one launcher at a time).
 fn roll_back(app: &mut App) {
 	let Some(old) = app.update.backup.clone() else {
 		return;
@@ -1271,7 +1272,7 @@ fn roll_back(app: &mut App) {
 		return;
 	}
 	let t = format!(
-		"Go back to Regaliant {old}?\n\nThe launcher restarts. Saves, settings and prepared shaders are kept."
+		"Go back to Monumental {old}?\n\nThe launcher restarts. Saves, settings and prepared shaders are kept."
 	);
 	if unsafe { ui::message(app.hwnd, &t, TITLE, MB_ICONQUESTION | MB_YESNO) } != IDYES {
 		return;
@@ -1287,7 +1288,7 @@ fn roll_back(app: &mut App) {
 		|| !names.iter().any(|n| n.eq_ignore_ascii_case(GAME_EXE))
 	{
 		app.set_status(&format!(
-			"The backup of Regaliant {old} is not complete. It cannot be put back."
+			"The backup of Monumental {old} is not complete. It cannot be put back."
 		));
 		return;
 	}
@@ -1305,7 +1306,7 @@ fn roll_back(app: &mut App) {
 		&rolled_dir(&install, VERSION),
 	) {
 		log(app, &format!("roll back to {old} failed: {e}"));
-		app.set_status(&format!("Regaliant {old} could not be put back: {e}."));
+		app.set_status(&format!("Monumental {old} could not be put back: {e}."));
 		return;
 	}
 	let _ = std::fs::remove_dir_all(&from);
@@ -1314,7 +1315,7 @@ fn roll_back(app: &mut App) {
 	unsafe { DestroyWindow(app.hwnd) };
 	if spawn_quiet(std::process::Command::new(&exe).current_dir(&install)).is_err() {
 		let w = ui::wide(&format!(
-			"Regaliant {old} is back. Start the launcher again."
+			"Monumental {old} is back. Start the launcher again."
 		));
 		let t = ui::wide(TITLE);
 		unsafe {
@@ -1340,10 +1341,11 @@ pub fn after_start(app: &mut App) {
 		return;
 	}
 	log(app, &format!("now {VERSION}"));
-	app.set_status(&format!("Updated to Regaliant {VERSION}."));
+	app.set_status(&format!("Updated to Monumental {VERSION}."));
 	let changes = changes_text(changes);
 	if !changes.is_empty() {
-		let text = format!("Regaliant {VERSION} is installed.\n\nWhat changed:\n{changes}");
+		let text =
+			format!("Monumental {VERSION} is installed.\n\nWhat changed:\n{changes}");
 		unsafe { ui::message(app.hwnd, &text, TITLE, MB_ICONINFORMATION | MB_OK) };
 	}
 }
@@ -1463,7 +1465,7 @@ mod http {
 		object.push(0);
 		let host_w = wide(&host_s);
 		unsafe {
-			let agent = wide(&format!("Regaliant-launcher/{}", crate::VERSION));
+			let agent = wide(&format!("Monumental-launcher/{}", crate::VERSION));
 			let s = H(WinHttpOpen(
 				agent.as_ptr(),
 				WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
@@ -1732,10 +1734,10 @@ mod tests {
 	fn release(tag: &str, with_sig: bool) -> serde_json::Value {
 		let v = tag.trim_start_matches('v');
 		let mut assets = vec![
-			serde_json::json!({"name": format!("Regaliant-{v}.zip"), "size": 104_000_000u64, "browser_download_url": format!("https://github.com/x/releases/download/{tag}/Regaliant-{v}.zip")}),
+			serde_json::json!({"name": format!("Monumental-{v}.zip"), "size": 104_000_000u64, "browser_download_url": format!("https://github.com/x/releases/download/{tag}/Monumental-{v}.zip")}),
 		];
 		if with_sig {
-			assets.push(serde_json::json!({"name": format!("Regaliant-{v}.zip.sig"), "size": 64, "browser_download_url": format!("https://github.com/x/releases/download/{tag}/Regaliant-{v}.zip.sig")}));
+			assets.push(serde_json::json!({"name": format!("Monumental-{v}.zip.sig"), "size": 64, "browser_download_url": format!("https://github.com/x/releases/download/{tag}/Monumental-{v}.zip.sig")}));
 		}
 		serde_json::json!({"tag_name": tag, "draft": false, "prerelease": false, "assets": assets,
             "body": "Intro line.\n\n## Changes\n\n- Fixed one thing.\n- Added another.\n\n## Known issues\n\n- Something."})
@@ -1765,8 +1767,8 @@ mod tests {
 			Some("upscalers\\libxess.dll")
 		);
 		assert_eq!(
-			valid_name("regaliant.exe").as_deref(),
-			Some("regaliant.exe")
+			valid_name("monumental.exe").as_deref(),
+			Some("monumental.exe")
 		);
 		assert_eq!(valid_name("README.txt").as_deref(), Some("README.txt"));
 		for bad in [
@@ -1786,7 +1788,7 @@ mod tests {
 			"con.txt",
 			"upscalers/COM1.dll",
 			"CONIN$",
-			".regaliant-backup-0.1.8/x",
+			".monumental-backup-0.1.8/x",
 			"a//b",
 			"a/b/c/d/e",
 			"",
@@ -1904,7 +1906,7 @@ mod tests {
 
 	fn temp(name: &str) -> PathBuf {
 		let d = std::env::temp_dir().join(format!(
-			"regaliant-update-test-{name}-{}",
+			"monumental-update-test-{name}-{}",
 			std::process::id()
 		));
 		let _ = std::fs::remove_dir_all(&d);
@@ -1916,12 +1918,12 @@ mod tests {
 	fn unpacks_and_refuses() {
 		let big: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
 		let z = make_zip(&[
-			("regaliant.exe", &big, true),
-			("regaliant-launcher.exe", b"STORED BYTES", false),
+			("monumental.exe", &big, true),
+			("monumental-launcher.exe", b"STORED BYTES", false),
 			("upscalers/libxess.dll", b"xess", true),
 			(
 				"README.txt",
-				"\u{feff}Regaliant 0.2.0 - a test\r\n".as_bytes(),
+				"\u{feff}Monumental 0.2.0 - a test\r\n".as_bytes(),
 				false,
 			),
 		]);
@@ -1931,13 +1933,13 @@ mod tests {
 		assert_eq!(
 			names,
 			vec![
-				"regaliant.exe",
-				"regaliant-launcher.exe",
+				"monumental.exe",
+				"monumental-launcher.exe",
 				"upscalers\\libxess.dll",
 				"README.txt"
 			]
 		);
-		assert_eq!(std::fs::read(stage.join("regaliant.exe")).unwrap(), big);
+		assert_eq!(std::fs::read(stage.join("monumental.exe")).unwrap(), big);
 		assert!(ours(&stage));
 		assert_eq!(readme_version(&stage), Some((0, 2, 0)));
 		// A changed byte in a stored file: its CRC-32 no longer matches.
@@ -1949,14 +1951,14 @@ mod tests {
 		assert!(unpack(
 			&make_zip(&[
 				("../evil.exe", b"x", false),
-				("regaliant.exe", b"g", false),
-				("regaliant-launcher.exe", b"l", false)
+				("monumental.exe", b"g", false),
+				("monumental-launcher.exe", b"l", false)
 			]),
 			&d.join(format!("{STAGE_PREFIX}evil"))
 		)
 		.is_err());
 		assert!(unpack(
-			&make_zip(&[("regaliant-launcher.exe", b"l", false)]),
+			&make_zip(&[("monumental-launcher.exe", b"l", false)]),
 			&d.join(format!("{STAGE_PREFIX}nogame"))
 		)
 		.is_err());
@@ -1985,7 +1987,7 @@ mod tests {
 			.map(|e| e.path())
 			.filter(|p| {
 				p.file_name().is_some_and(|n| {
-					n.to_string_lossy().starts_with("Regaliant-")
+					n.to_string_lossy().starts_with("Monumental-")
 						&& n.to_string_lossy().ends_with(".zip")
 				})
 			})
@@ -2021,8 +2023,8 @@ mod tests {
 		put(
 			&inst,
 			&[
-				("regaliant.exe", "old"),
-				("regaliant-launcher.exe", "old"),
+				("monumental.exe", "old"),
+				("monumental-launcher.exe", "old"),
 				("upscalers\\libxess.dll", "old"),
 				("upscalers\\nvngx_dlss.dll", "mine"),
 			],
@@ -2031,22 +2033,22 @@ mod tests {
 		put(
 			&inc,
 			&[
-				("regaliant.exe", "new"),
-				("regaliant-launcher.exe", "new"),
+				("monumental.exe", "new"),
+				("monumental-launcher.exe", "new"),
 				("upscalers\\libxess.dll", "new"),
 			],
 		);
 		let names: Vec<String> = vec![
-			"regaliant.exe".into(),
+			"monumental.exe".into(),
 			"upscalers\\libxess.dll".into(),
-			"regaliant-launcher.exe".into(),
+			"monumental-launcher.exe".into(),
 		];
 		let mut out = names.clone();
 		out.push("README.txt".into());
 		let bak = backup_dir(&inst, "1");
 		swap(&inst, &inc, &names, &out, &bak).unwrap();
-		assert_eq!(read(&inst, "regaliant.exe"), "new");
-		assert_eq!(read(&inst, "regaliant-launcher.exe"), "new");
+		assert_eq!(read(&inst, "monumental.exe"), "new");
+		assert_eq!(read(&inst, "monumental-launcher.exe"), "new");
 		assert_eq!(read(&bak, "upscalers\\libxess.dll"), "old");
 		assert!(ours(&bak));
 		// The player's own file beside the package's stays where it is; no journal is left.
@@ -2056,13 +2058,13 @@ mod tests {
 		// failed swap's backup folder gone, no journal.
 		let inc2 = d.join(format!("{STAGE_PREFIX}2"));
 		make_ours(&inc2).unwrap();
-		put(&inc2, &[("regaliant-launcher.exe", "newer")]);
+		put(&inc2, &[("monumental-launcher.exe", "newer")]);
 		let bak2 = backup_dir(&inst, "2");
 		assert!(swap(&inst, &inc2, &names, &out, &bak2).is_err());
-		assert_eq!(read(&inst, "regaliant.exe"), "new");
-		assert_eq!(read(&inst, "regaliant-launcher.exe"), "new");
+		assert_eq!(read(&inst, "monumental.exe"), "new");
+		assert_eq!(read(&inst, "monumental-launcher.exe"), "new");
 		assert_eq!(read(&inst, "upscalers\\libxess.dll"), "new");
-		assert_eq!(read(&inc2, "regaliant-launcher.exe"), "newer");
+		assert_eq!(read(&inc2, "monumental-launcher.exe"), "newer");
 		assert!(!bak2.exists());
 		assert!(!inst.join(JOURNAL).exists());
 		let _ = std::fs::remove_dir_all(&d);
@@ -2077,8 +2079,8 @@ mod tests {
 		put(
 			&inst,
 			&[
-				("regaliant.exe", "old"),
-				("regaliant-launcher.exe", "old"),
+				("monumental.exe", "old"),
+				("monumental-launcher.exe", "old"),
 				("README.txt", "old"),
 			],
 		);
@@ -2088,8 +2090,8 @@ mod tests {
 		put(
 			&inc,
 			&[
-				("regaliant.exe", "new"),
-				("regaliant-launcher.exe", "new"),
+				("monumental.exe", "new"),
+				("monumental-launcher.exe", "new"),
 				("README.txt", "new"),
 			],
 		);
@@ -2097,17 +2099,17 @@ mod tests {
 		make_ours(&bak).unwrap();
 		// As a swap leaves it after moving all out and the launcher in: the journal first.
 		let j = format!(
-			"regaliant update journal\nincoming = {}\nbackup = {}\nin = regaliant-launcher.exe\nin = regaliant.exe\nin = README.txt\nout = regaliant.exe\nout = README.txt\nout = regaliant-launcher.exe\n",
+			"monumental update journal\nincoming = {}\nbackup = {}\nin = monumental-launcher.exe\nin = monumental.exe\nin = README.txt\nout = monumental.exe\nout = README.txt\nout = monumental-launcher.exe\n",
 			inc.file_name().unwrap().to_string_lossy(),
 			bak.file_name().unwrap().to_string_lossy()
 		);
 		std::fs::write(inst.join(JOURNAL), j).unwrap();
-		for n in ["regaliant.exe", "README.txt", "regaliant-launcher.exe"] {
+		for n in ["monumental.exe", "README.txt", "monumental-launcher.exe"] {
 			std::fs::rename(inst.join(n), bak.join(n)).unwrap();
 		}
 		std::fs::rename(
-			inc.join("regaliant-launcher.exe"),
-			inst.join("regaliant-launcher.exe"),
+			inc.join("monumental-launcher.exe"),
+			inst.join("monumental-launcher.exe"),
 		)
 		.unwrap();
 		let paths = dsconfig::paths::Paths {
@@ -2119,7 +2121,7 @@ mod tests {
 		};
 		let note = recover_at(&paths).unwrap();
 		assert!(note.contains("undone"), "{note}");
-		for n in ["regaliant.exe", "regaliant-launcher.exe", "README.txt"] {
+		for n in ["monumental.exe", "monumental-launcher.exe", "README.txt"] {
 			assert_eq!(read(&inst, n), "old", "{n}");
 			assert_eq!(read(&inc, n), "new", "{n}");
 		}
@@ -2143,7 +2145,7 @@ mod tests {
 	fn changes_section() {
 		assert_eq!(changes_of("## Changes\n- A\n- B\n## Next\n- C"), "- A\n- B");
 		assert_eq!(
-			changes_of("# Regaliant 0.1.9\n\n## Changes\n\n- A\n\n# Other"),
+			changes_of("# Monumental 0.1.9\n\n## Changes\n\n- A\n\n# Other"),
 			"- A"
 		);
 		assert_eq!(changes_of("No section"), "");

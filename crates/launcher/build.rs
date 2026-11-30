@@ -16,5 +16,5 @@ fn main() {
 			manifest.display()
 		);
 	}
-	link_icon(&dir.join("../../assets/regaliant.ico"));
+	link_icon(&dir.join("../../assets/monumental.ico"));
 }

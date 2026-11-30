@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Regaliant is now Monumental, developed separately from Regaliant 0.1.9 (see the README's
+  Origin). The programs are `monumental.exe` and `monumental-launcher.exe`, with a new logo.
+  Updates come from Monumental's releases, signed with Monumental's own key. The Discord links
+  are gone.
+- Everything Monumental keeps (settings, saves, logs, shaders, benchmarks) is in the `user`
+  folder beside the programs; nothing goes to `%APPDATA%` any more.
+- After a graphics driver update, only the shaders you have used are prepared again.
+- A benchmark (`monumental.exe --prepare-play bench`) plays a fixed route and reports frame
+  times, load times and memory.
+
 ## 0.1.9
 
 - The launcher checks for a new version of Regaliant at every start. When one is out, Update

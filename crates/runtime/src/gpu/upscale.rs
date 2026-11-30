@@ -1781,7 +1781,7 @@ fn system_dir() -> Option<PathBuf> {
 /// (`streamline-ok.txt` and `streamline-crashed.txt` hold the line they were written for: a check
 /// is made again once it differs, a driver update included).
 fn streamline_files_line(dir: &Path) -> String {
-	let mut v = vec![format!("Regaliant {}", env!("REGALIANT_VERSION"))];
+	let mut v = vec![format!("Monumental {}", env!("MONUMENTAL_VERSION"))];
 	let files = [
 		"nvngx_dlss.dll",
 		"sl.interposer.dll",
@@ -1951,7 +1951,7 @@ fn streamline_crashed_before(dir: &Path) -> Option<String> {
 	let was = std::fs::read_to_string(&crashed).ok()?;
 	if was.trim() == streamline_files_line(dir) {
 		Some(format!(
-			"Streamline's load ended starts or its separate check with these files, so DLSS is left out (it is tried again when they, the graphics driver or Regaliant's version change, or after deleting {})",
+			"Streamline's load ended starts or its separate check with these files, so DLSS is left out (it is tried again when they, the graphics driver or Monumental's version change, or after deleting {})",
 			crashed.display()
 		))
 	} else {
@@ -2002,7 +2002,7 @@ fn load_sl() -> Result<SlLib, LoadError> {
 				let crashed = cache.join("streamline-crashed.txt");
 				let _ = std::fs::write(&crashed, &line);
 				return Err(format!(
-                    "Streamline's separate check of these files crashed (code {code:#x}), so DLSS is left out (it is tried again when they, the graphics driver or Regaliant's version change, or after deleting {})",
+                    "Streamline's separate check of these files crashed (code {code:#x}), so DLSS is left out (it is tried again when they, the graphics driver or Monumental's version change, or after deleting {})",
                     crashed.display()
                 )
                 .into());

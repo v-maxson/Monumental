@@ -1,20 +1,22 @@
-<p align="center"><img src="assets/regaliant-logo.png" alt="Regaliant" width="560"></p>
+<p align="center"><img src="assets/monumental-logo.png" alt="Monumental" width="560"></p>
 
 <p align="center">
-  <a href="https://discord.gg/rSr5JhxxtZ"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord" height="48"></a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/SulphurS16/Regaliant/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20release-2EA043?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest release" height="48"></a>
+  <a href="https://github.com/v-maxson/Monumental/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20release-2EA043?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest release" height="48"></a>
 </p>
 
-<p align="center"><b><a href="https://discord.gg/rSr5JhxxtZ">Join the Discord</a></b> for news, help and more ports. <b><a href="https://github.com/SulphurS16/Regaliant/releases/latest">Download the latest release</a></b> to play.</p>
+<p align="center"><b><a href="https://github.com/v-maxson/Monumental/releases/latest">Download the latest release</a></b> to play.</p>
 
-Regaliant is an unofficial PC port of Demon's Souls (PS5) for Windows. It runs the game's own PS5 program from your copy of the game, with no CPU emulation. The PS5's system libraries are reimplemented for Windows, and the game's graphics run on Vulkan.
+Monumental is an unofficial PC port of Demon's Souls (PS5) for Windows. It runs the game's own PS5 program from your copy of the game, with no CPU emulation. The PS5's system libraries are reimplemented for Windows, and the game's graphics run on Vulkan.
 
-**You need your own copy of the game.** Regaliant contains no game data, no game code and no keys, and it decrypts nothing. It needs Demon's Souls for PS5 (PPSA01341) at version 01.007.000, with its executable and two libraries decrypted. See the [install guide](docs/install.md).
+**You need your own copy of the game.** Monumental contains no game data, no game code and no keys, and it decrypts nothing. It needs Demon's Souls for PS5 (PPSA01341) at version 01.007.000, with its executable and two libraries decrypted. See the [install guide](docs/install.md).
 
 Not affiliated with, endorsed or sponsored by Sony Interactive Entertainment, Bluepoint Games, FromSoftware or any other rights holder. Demon's Souls is a trademark of Sony Interactive Entertainment.
 
 This is an early version.
+
+## Origin
+
+Monumental is a modified version of [Regaliant](https://github.com/SulphurS16/Regaliant) by SulphurS16, taken from its release 0.1.9 (commit `5763f88`, 2026-11-27) and changed since 2026-11-29. It keeps Regaliant's history and license; the changes are in this repository's commit log and the [changelog](CHANGELOG.md). Monumental is developed separately and is not supported by Regaliant's author.
 
 ## Features
 
@@ -32,7 +34,7 @@ This is an early version.
 - Xbox and PlayStation controllers with their own button prompts. A DualSense works directly over USB or Bluetooth, without Steam Input.
 - 5.1 and 7.1 sound, and headphone output of the game's 3D sound, also through Windows Sonic or Dolby Atmos for Headphones.
 - Trophies as achievements with a pop-up and a list.
-- A launcher that checks your game files, sets the display before the game starts, prepares the shaders ahead (the game plays itself in the background, hidden and silent, once: about an hour on a fast PC, longer on others), backs up, restores and imports saves, offers a safe mode, and updates Regaliant when you choose.
+- A launcher that checks your game files, sets the display before the game starts, prepares the shaders ahead (the game plays itself in the background, hidden and silent, once: about an hour on a fast PC, longer on others), backs up, restores and imports saves, offers a safe mode, and updates Monumental when you choose.
 - The game can also be one .zar archive, about two thirds of the folder's size and read in place. The launcher makes one from your game folder ([what you trade](docs/install.md#save-disk-space-with-a-zar-archive)).
 
 ## Performance
@@ -71,6 +73,6 @@ Goals, roughly in order. They are aims, not promises or dates.
 - [Building from source](docs/building.md)
 - [License](docs/license.md)
 
-Regaliant is free software under the GNU General Public License version 3 or later, with an additional permission for DLSS and XeSS. See [License](docs/license.md).
+Monumental is free software under the GNU General Public License version 3 or later, with an additional permission for DLSS and XeSS. See [License](docs/license.md).
 
-Please don't share game files, keys, decrypted files or download links in this project's issues or on the Discord.
+Please don't share game files, keys, decrypted files or download links in this project's issues.

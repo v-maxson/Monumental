@@ -5,7 +5,7 @@ fn main() {
 	// A profile-instrumented build for PGO passes `--cfg dsport_pgo_gen` with
 	// `-Cprofile-generate` (docs/WORKFLOW.md).
 	println!("cargo::rustc-check-cfg=cfg(dsport_pgo_gen)");
-	// The release version (the workspace's, Cargo.toml at the root): `REGALIANT_VERSION`. The
+	// The release version (the workspace's, Cargo.toml at the root): `MONUMENTAL_VERSION`. The
 	// crate's own version stays fixed (its Cargo.toml says why).
 	let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
 	println!("cargo:rerun-if-changed={}", root.display());
@@ -20,14 +20,14 @@ fn main() {
 			})
 		})
 		.expect("[workspace.package] version");
-	println!("cargo:rustc-env=REGALIANT_VERSION={version}");
+	println!("cargo:rustc-env=MONUMENTAL_VERSION={version}");
 	// Keep bottom-up allocations (heaps, stacks) in the low 4 GiB so the guest
 	// address range (16 GiB .. 8 TiB) can be reserved at startup. Image ASLR stays on.
 	println!("cargo:rustc-link-arg-bins=/HIGHENTROPYVA:NO");
 	// The program icon, also the game window's (`gpu::vk::window`).
 	link_icon(
 		&std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-			.join("../../assets/regaliant.ico"),
+			.join("../../assets/monumental.ico"),
 	);
 
 	// Audio decoders (third_party/, see THIRD_PARTY.md).

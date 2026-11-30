@@ -134,7 +134,7 @@ fn front_end_cpu_ms() -> f64 {
 }
 
 /// Committed memory by where it is, bytes: the game's address range (`mem::GUEST_BASE` ..
-/// `GUEST_END`) private and mapped; outside it (Regaliant's heap, the driver's own memory,
+/// `GUEST_END`) private and mapped; outside it (Monumental's heap, the driver's own memory,
 /// pipelines among it, stacks) private and mapped; program images (EXE and DLLs).
 #[derive(Clone, Copy, Default)]
 pub struct MemoryMap {
@@ -323,7 +323,7 @@ fn maps_report(maps: &[(String, MemoryMap)]) -> String {
 		if sxx > 0.0 {
 			let slope = pts.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum::<f64>() / sxx;
 			s.push_str(&format!(
-				"  Regaliant's private memory rises {:.2} MB per live pipeline (fitted over {} maps; {:.0} to {:.0} pipelines)\n",
+				"  Monumental's private memory rises {:.2} MB per live pipeline (fitted over {} maps; {:.0} to {:.0} pipelines)\n",
 				slope / (1u64 << 20) as f64,
 				pts.len(),
 				pts.iter().map(|p| p.0).fold(f64::MAX, f64::min),

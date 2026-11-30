@@ -1968,9 +1968,10 @@ fn begin(app: &mut App, step: Step) -> bool {
 	if app.shaders.untrusted {
 		cmd.env("DS_STORE_UNTRUSTED", "1");
 	}
-	// A recompile after a driver or Regaliant update (the self-play already ran for this card):
-	// only the pipelines a session has used, any session (`DS_PIPE_RECENT`); about half of a
-	// full precompile was never used and is left to the game's first use.
+	// A recompile after a driver or Monumental update (the self-play already ran for this
+	// card): only the pipelines a session has used, any session (`DS_PIPE_RECENT`);
+	// about half of a full precompile was never used and is left to the game's first
+	// use.
 	if step == Step::Compute && played_ended(&played(app)) && has_usage(app) {
 		cmd.env("DS_PRECOMPILE_USED", "1")
 			.env("DS_PIPE_RECENT", "1000000");

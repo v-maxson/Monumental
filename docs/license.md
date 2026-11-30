@@ -3,6 +3,9 @@
 [Back to the main page](../README.md)
 
 Copyright (C) 2026 SulphurS16 and the Regaliant contributors.
+Copyright (C) 2026 v-maxson.
+
+Monumental is a modified version of Regaliant (<https://github.com/SulphurS16/Regaliant>), taken from its release 0.1.9 (commit `5763f88`, 2026-11-27) and modified by v-maxson since 2026-11-29. The modifications are recorded in the repository's commit history and the [changelog](../CHANGELOG.md).
 
 The port is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (SPDX: GPL-3.0-or-later, with the additional permission below). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](../LICENSE) for the full text.
 

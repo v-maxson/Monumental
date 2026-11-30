@@ -1,7 +1,7 @@
-Regaliant {VERSION} - an unofficial PC port of Demon's Souls for Windows (64-bit)
+Monumental {VERSION} - an unofficial PC port of Demon's Souls for Windows (64-bit)
 =============================================================================
 
-Regaliant is an unofficial PC port of Demon's Souls (PS5, PPSA01341). It is not rebuilt from the game's
+Monumental is an unofficial PC port of Demon's Souls (PS5, PPSA01341). It is not rebuilt from the game's
 source code. It runs the game's own PS5 program from your copy of the game's files. The
 program's x86-64 code runs directly on your processor. The PS5 system libraries it calls are
 reimplemented for Windows, and its graphics commands and shaders are translated to Vulkan.
@@ -12,8 +12,7 @@ FromSoftware or any other rights holder.
 
 This is an early version. Read "Known issues" below before you play.
 
-News, help and more ports: join the Discord at https://discord.gg/rSr5JhxxtZ
-Bug reports: https://github.com/SulphurS16/Regaliant/issues
+Bug reports: https://github.com/v-maxson/Monumental/issues
 
 
 What you need
@@ -34,8 +33,8 @@ requirements" for what was measured and what is estimated.
 
 Getting started
 ---------------
-1. Unpack this zip into a folder, for example C:\Games\Regaliant.
-2. Start regaliant-launcher.exe. If Windows says "Windows protected your PC", click
+1. Unpack this zip into a folder, for example C:\Games\Monumental.
+2. Start monumental-launcher.exe. If Windows says "Windows protected your PC", click
    "More info", then "Run anyway". The programs are not code-signed.
 3. On the Game page, choose the game folder (Folder...) or a .zar archive of it
    (.zar file...). The launcher checks it and says what is missing.
@@ -108,7 +107,7 @@ smears every camera move. Reduced Blur keeps a tenth of it.
 DLSS needs one more file. NVIDIA's nvngx_dlss.dll is under NVIDIA's own license and does not
 come with the port. On the launcher's Display page, "Download DLSS..." fetches it from NVIDIA's
 DLSS SDK on GitHub once you accept NVIDIA's license, and checks it. You can also copy your own
-into the "upscalers" folder beside regaliant.exe. Games with DLSS have the file in their
+into the "upscalers" folder beside monumental.exe. Games with DLSS have the file in their
 installation folder. Then DLSS appears in the Anti-Aliasing list. XeSS and
 FSR are in the "upscalers" folder already. Each library is checked for its maker's digital
 signature before it is loaded. NVIDIA and DLSS are trademarks of NVIDIA Corporation. Intel and
@@ -182,7 +181,7 @@ playing are the same. Slower drives and processors were not measured.
 Settings, saves and logs
 ------------------------
 - Everything (settings, key bindings, saves, logs, prepared shaders, the game's own temporary
-  files) is in the "user" folder beside regaliant.exe. Keep Regaliant in a folder of its own
+  files) is in the "user" folder beside monumental.exe. Keep Monumental in a folder of its own
   that Windows lets you write to, such as C:\Demon's Souls, not in Program Files.
 - Logs leave out your user name, your computer's name and your profile folder.
 
@@ -267,6 +266,11 @@ Known issues
 License
 -------
 Copyright (C) 2026 SulphurS16 and the Regaliant contributors.
+Copyright (C) 2026 v-maxson.
+
+Monumental is a modified version of Regaliant (https://github.com/SulphurS16/Regaliant),
+taken from its release 0.1.9 (commit 5763f88, 2026-11-27) and modified by v-maxson since
+2026-11-29.
 
 The port is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 3 of

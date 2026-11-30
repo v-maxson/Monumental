@@ -1,7 +1,7 @@
 # Builds the player package:
-#   dist\Regaliant-<version>\     regaliant.exe, regaliant-launcher.exe, README.txt, upscalers\
-#   dist\Regaliant-<version>.zip  (the same files, no top folder)
-# (regaliant.exe is the runtime the build names dsport.exe.)
+#   dist\Monumental-<version>\     monumental.exe, monumental-launcher.exe, README.txt, upscalers\
+#   dist\Monumental-<version>.zip  (the same files, no top folder)
+# (monumental.exe is the runtime the build names dsport.exe.)
 # README.txt is the player README (with the port's copyright and license notice), then the
 # third-party notices of the two programs (THIRD_PARTY_NOTICES.txt, made by scripts\notices.py
 # from what was just built), then the text of the port's license, the GNU GPL version 3.
@@ -19,7 +19,7 @@
 # license texts, from local-data\upscalers (scripts\upscalers.ps1); each DLL must carry a valid
 # signature. -NoUpscalers leaves it out.
 # Note: do not use ErrorActionPreference=Stop here; cargo writes progress to stderr.
-param([switch]$NoBuild, [string]$Pgo, [switch]$NoUpscalers, [string]$Upscalers, [string]$SigningKey = $env:REGALIANT_SIGNING_KEY)
+param([switch]$NoBuild, [string]$Pgo, [switch]$NoUpscalers, [string]$Upscalers, [string]$SigningKey = $env:MONUMENTAL_SIGNING_KEY)
 $root = Split-Path -Parent $PSScriptRoot
 $target = 'x86_64-pc-windows-msvc'
 $ver = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
@@ -69,7 +69,7 @@ if (-not $NoBuild) {
   if ($LASTEXITCODE -ne 0) { Write-Host "notices failed"; exit 1 }
 }
 $bin = Join-Path $root "target\$target\dist"
-$name = "Regaliant-$ver"
+$name = "Monumental-$ver"
 $dist = Join-Path $root 'dist'
 $final = Join-Path $dist $name
 # (Built in a fresh staging folder, then swapped in: a launcher still running from the previous
@@ -78,7 +78,7 @@ $out = Join-Path $dist ".stage-$name"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out -ErrorAction Stop }
 New-Item -ItemType Directory -Force $out | Out-Null
 # Shipped name = built name.
-$programs = [ordered]@{ 'regaliant.exe' = 'dsport.exe'; 'regaliant-launcher.exe' = 'regaliant-launcher.exe' }
+$programs = [ordered]@{ 'monumental.exe' = 'dsport.exe'; 'monumental-launcher.exe' = 'monumental-launcher.exe' }
 foreach ($f in $programs.Keys) {
   $src = Join-Path $bin $programs[$f]
   if (-not (Test-Path $src)) { Write-Host "missing $src"; exit 1 }
@@ -193,7 +193,7 @@ function Get-BuildId([string]$path) {
 $buildId = Get-BuildId (Join-Path $bin 'dsport.exe')
 $symDir = Join-Path $dist "symbols\$name-$buildId"
 New-Item -ItemType Directory -Force $symDir | Out-Null
-foreach ($f in 'dsport.exe', 'dsport.pdb', 'regaliant-launcher.exe', 'regaliant_launcher.pdb') {
+foreach ($f in 'dsport.exe', 'dsport.pdb', 'monumental-launcher.exe', 'monumental_launcher.pdb') {
   $src = Join-Path $bin $f
   if (Test-Path $src) { Copy-Item $src $symDir -Force } else { Write-Host "no $f to keep in $symDir (a player's stacks then cannot be read)" }
 }
@@ -202,7 +202,7 @@ if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip
 $size = (Get-ChildItem -Recurse -File $out | Measure-Object Length -Sum).Sum
 $count = (Get-ChildItem -Recurse -File $out).Count
-# The staged files become dist\Regaliant-<version> unless the earlier folder is in use.
+# The staged files become dist\Monumental-<version> unless the earlier folder is in use.
 if (Test-Path $final) {
   if (Test-Path "$final.old") { Remove-Item -Recurse -Force "$final.old" -ErrorAction SilentlyContinue }
   try { Rename-Item $final "$name.old" -ErrorAction Stop } catch { }
@@ -217,7 +217,7 @@ if (-not (Test-Path $final)) {
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 Write-Host ("package {0}: {1} files, {2:N1} MB; zip {3:N1} MB, SHA-256 {4}; build {5}, symbols in {6}" -f $out, $count, ($size / 1MB), ((Get-Item $zip).Length / 1MB), $hash, $buildId, $symDir)
 # The update signature (docs/UPDATES.md): the zip signed with the update key (Ed25519; its private
-# half is the publisher's and never in Git: -SigningKey <file>, or REGALIANT_SIGNING_KEY), then
+# half is the publisher's and never in Git: -SigningKey <file>, or MONUMENTAL_SIGNING_KEY), then
 # checked against the public key the launcher holds. Launchers from 0.1.9 on offer a release as
 # an update only with its <zip>.sig.
 $key = $SigningKey

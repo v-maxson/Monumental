@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 
 /// The runtime's and the launcher's file names as shipped (the package names the development
 /// build's runtime, `GAME_EXE_DEV`, `GAME_EXE`).
-pub const GAME_EXE: &str = "regaliant.exe";
+pub const GAME_EXE: &str = "monumental.exe";
 pub const GAME_EXE_DEV: &str = "dsport.exe";
-pub const LAUNCHER_EXE: &str = "regaliant-launcher.exe";
+pub const LAUNCHER_EXE: &str = "monumental-launcher.exe";
 
 /// The runtime in the folder `dir` (the launcher's): `GAME_EXE`, or in a development build's
 /// output folder `GAME_EXE_DEV`.
@@ -34,7 +34,7 @@ pub enum Layout {
 	Portable,
 }
 
-/// Why the programs' folder cannot hold Regaliant's files (`Paths::folder_problem`).
+/// Why the programs' folder cannot hold Monumental's files (`Paths::folder_problem`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FolderProblem {
 	/// Under a folder Windows protects (Program Files, Windows, ProgramData), though this
@@ -347,13 +347,13 @@ mod tests {
 			assert_eq!(p.layout, Layout::Dev);
 			// (A package in the checkout's dist\: an install, not the development
 			// layout.)
-			let pkg = dev.join("dist").join("Regaliant-0.1.0");
+			let pkg = dev.join("dist").join("Monumental-0.1.0");
 			std::fs::create_dir_all(&pkg).unwrap();
 			let p = Paths::for_exe(&pkg.join(GAME_EXE));
 			assert_eq!(p.layout, Layout::Portable);
 			assert_eq!(p.user, pkg.join("user"));
 
-			let rel = tmp.join("Games").join("Regaliant");
+			let rel = tmp.join("Games").join("Monumental");
 			std::fs::create_dir_all(&rel).unwrap();
 			// (A stray local-data folder above a player's folder.)
 			std::fs::create_dir_all(tmp.join("local-data")).unwrap();
@@ -373,11 +373,11 @@ mod tests {
 	fn protected_roots() {
 		let root = Path::new(r"C:\Program Files");
 		assert!(starts_with_ignore_case(
-			Path::new(r"c:\program files\Regaliant"),
+			Path::new(r"c:\program files\Monumental"),
 			root
 		));
 		assert!(!starts_with_ignore_case(
-			Path::new(r"C:\Program Files Games\Regaliant"),
+			Path::new(r"C:\Program Files Games\Monumental"),
 			root
 		));
 		assert!(!starts_with_ignore_case(

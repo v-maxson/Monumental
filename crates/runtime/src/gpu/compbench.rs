@@ -1342,7 +1342,7 @@ fn store_trusted() -> bool {
 }
 
 /// A recompile of only the pipelines sessions used (`DS_PRECOMPILE_USED=1`, set by the
-/// launcher once the self-play has run for this card: after a driver or Regaliant update).
+/// launcher once the self-play has run for this card: after a driver or Monumental update).
 /// About half of what a full precompile makes was never used by any session (programs the
 /// title creates objects for but never runs); those are left to the game's first use.
 pub fn used_only() -> bool {

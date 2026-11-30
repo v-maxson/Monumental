@@ -1913,8 +1913,8 @@ fn bench_lines(
 /// The benchmark report's first lines: when, the build, the GPU and driver, the settings.
 fn bench_header() -> String {
 	let mut h = format!(
-		"Regaliant {} benchmark, {} UTC",
-		env!("REGALIANT_VERSION"),
+		"Monumental {} benchmark, {} UTC",
+		env!("MONUMENTAL_VERSION"),
 		crate::utc_stamp()
 	);
 	if let Some(c) = crate::gpu::vk::try_ctx() {

@@ -1,4 +1,4 @@
-# Builds the release programs and installs them into a Regaliant folder for testing.
+# Builds the release programs and installs them into a Monumental folder for testing.
 # The installed release is backed up once, to <Dest>\backup-original (never overwritten).
 #   scripts\install-local.ps1            build and install
 #   scripts\install-local.ps1 -NoBuild   install the last build
@@ -11,13 +11,13 @@ param(
 $root = Split-Path -Parent $PSScriptRoot
 $backup = Join-Path $Dest 'backup-original'
 # Installed name -> build output name.
-$programs = [ordered]@{ 'regaliant.exe' = 'dsport.exe'; 'regaliant-launcher.exe' = 'regaliant-launcher.exe' }
+$programs = [ordered]@{ 'monumental.exe' = 'dsport.exe'; 'monumental-launcher.exe' = 'monumental-launcher.exe' }
 
-if (-not (Test-Path -LiteralPath (Join-Path $Dest 'regaliant.exe'))) {
-	throw "No regaliant.exe in '$Dest'"
+if (-not (Test-Path -LiteralPath (Join-Path $Dest 'monumental.exe'))) {
+	throw "No monumental.exe in '$Dest'"
 }
-if (Get-Process -Name 'regaliant', 'regaliant-launcher' -ErrorAction SilentlyContinue) {
-	throw 'Regaliant or its launcher is running: close it first'
+if (Get-Process -Name 'monumental', 'monumental-launcher' -ErrorAction SilentlyContinue) {
+	throw 'Monumental or its launcher is running: close it first'
 }
 
 if ($Restore) {

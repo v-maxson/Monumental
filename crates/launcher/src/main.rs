@@ -1,12 +1,12 @@
-//! regaliant-launcher: sets up and starts Regaliant, the Demon's Souls PC port, for players.
+//! monumental-launcher: sets up and starts Monumental, the Demon's Souls PC port, for players.
 //!
 //! - Game: the game folder, checked when chosen (title, version 01.007.000, the decrypted
 //!   executable and libraries, the data folders); what this PC brings; safe mode for one start.
 //! - Shaders: the game's shaders prepared ahead, with progress (the first Play prepares them unless
 //!   that is turned off).
 //! - Saves: the save folder, the backups the game makes and their restore, the PS5 import folder.
-//! - Play / Reset settings / Open logs / Join the Discord (the community's invite in the browser).
-//!   When the game stops with an error, its last error lines and its log folder are shown.
+//! - Play / Reset settings / Open logs / Uninstall. When the game stops with an error, its last
+//!   error lines and its log folder are shown.
 //!
 //! The settings are the files the game reads (`dsconfig::paths`); the game's own settings are
 //! in its menus (SETTINGS > PC).
@@ -38,7 +38,7 @@ use windows_sys::Win32::UI::HiDpi::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-pub const TITLE: &str = "Regaliant";
+pub const TITLE: &str = "Monumental";
 /// The release version (the workspace's, this package's own).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const CLIENT: (i32, i32) = (780, 600);
@@ -52,12 +52,8 @@ const ID_TABS: i32 = 10;
 const ID_PLAY: i32 = 901;
 const ID_RESET: i32 = 903;
 const ID_LOGS: i32 = 904;
-const ID_DISCORD: i32 = 905;
 const ID_STATUS_BAR: i32 = 906;
 const ID_UNINSTALL: i32 = 907;
-
-/// The community's Discord invite (the button "Join the Discord").
-const DISCORD: &str = "https://discord.gg/rSr5JhxxtZ";
 
 /// The game's exit codes when it told the player itself: its files cannot be used, the GPU
 /// device was lost, the processor lacks what the game needs (and 0xD5xx, errors it caught).
@@ -491,7 +487,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 				ID_PLAY => play(app),
 				ID_RESET => reset_settings(app),
 				ID_LOGS => open_logs(app),
-				ID_DISCORD => ui::open_url(DISCORD),
 				ID_UNINSTALL => uninstall::run(app),
 				update::ID_UPDATE | update::ID_CHECK_UPDATES => {
 					update::command(app, id)
@@ -608,7 +603,7 @@ fn startup_status(app: &mut App) {
 	}
 }
 
-/// Regaliant keeps everything in the folder it runs from (`Paths::folder_problem`): a folder
+/// Monumental keeps everything in the folder it runs from (`Paths::folder_problem`): a folder
 /// Windows protects, or one it cannot write to, is named in a warning with where to move it.
 /// Ends the launcher when nothing can be written there.
 fn check_folder() {
@@ -624,7 +619,7 @@ fn check_folder() {
 		}
 	};
 	let text = format!(
-		"Regaliant keeps its settings, saves, logs and prepared shaders in the folder it runs from:\n{}\n\nbut {why}.\n\nMove the whole Regaliant folder into a folder of its own at the root of a drive, for example C:\\Demon's Souls, and start it from there.",
+		"Monumental keeps its settings, saves, logs and prepared shaders in the folder it runs from:\n{}\n\nbut {why}.\n\nMove the whole Monumental folder into a folder of its own at the root of a drive, for example C:\\Demon's Souls, and start it from there.",
 		paths.exe_dir.display()
 	);
 	// SAFETY: FFI.
@@ -668,7 +663,7 @@ fn main() {
 		};
 		InitCommonControlsEx(&icc);
 		let hinst = GetModuleHandleW(std::ptr::null());
-		let class = wide("regaliant_launcher");
+		let class = wide("monumental_launcher");
 		// (Started by an update: the launcher that started it waits, hidden, until this one
 		// says it is up, and puts the earlier version back otherwise.)
 		let after_update = arg("--after-update").and_then(|p| p.parse::<u32>().ok());
@@ -806,9 +801,6 @@ fn main() {
 		app.put(usize::MAX, b.button("Open logs", r, ID_LOGS), r);
 		let r = (400, 548, 110, 36);
 		app.put(usize::MAX, b.button("Uninstall...", r, ID_UNINSTALL), r);
-		// (At the row's right end.)
-		let r = (614, 548, 150, 36);
-		app.put(usize::MAX, b.button("Join the Discord", r, ID_DISCORD), r);
 		// (Saves first: the Game page's check refreshes them.)
 		saves::build(&mut app);
 		game::build(&mut app);
