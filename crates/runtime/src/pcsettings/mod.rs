@@ -775,6 +775,13 @@ pub fn window_mode() -> Option<u32> {
 /// Tests (`pcstate`): each PC setting's stored value and what is in effect, then the title's
 /// console variables.
 pub fn state_report() {
+	crate::info!("pc settings: state: {}", state_lines().join("; "));
+	convar::report();
+}
+
+/// The settings and what they are in effect now, a line each (`state_report`, the benchmark's
+/// header).
+pub fn state_lines() -> Vec<String> {
 	use std::sync::atomic::Ordering::Relaxed;
 	let v = |id: &str| {
 		store::value(&format!("Setting_PC_{id}")).map_or("-".to_string(), |x| x.to_string())
@@ -885,8 +892,7 @@ pub fn state_report() {
 			v("ImportSaves")
 		),
 	];
-	crate::info!("pc settings: state: {}", lines.join("; "));
-	convar::report();
+	Vec::from(lines)
 }
 
 /// A tab the port adds to the SETTINGS screen (a copy of DISPLAY's tab and page).

@@ -37,6 +37,10 @@ use std::time::{Duration, Instant};
 pub enum Stage {
 	NewGame,
 	Tour,
+	/// The benchmark (`crate::bench`): a short route through levels from the new game's save,
+	/// in real time, in a window, with sound and the player's settings
+	/// (`bench_script`).
+	Bench,
 }
 
 impl Stage {
@@ -44,6 +48,7 @@ impl Stage {
 		match s {
 			"newgame" => Some(Stage::NewGame),
 			"tour" => Some(Stage::Tour),
+			"bench" => Some(Stage::Bench),
 			_ => None,
 		}
 	}
@@ -52,6 +57,7 @@ impl Stage {
 		match self {
 			Stage::NewGame => "newgame",
 			Stage::Tour => "tour",
+			Stage::Bench => "bench",
 		}
 	}
 }
@@ -356,8 +362,27 @@ pub fn setup(stage: Stage, cfg: &mut crate::Config) {
 		crate::set_unless_given("DS_TEXT_HOOK", TEXT_HOOK);
 		std::env::set_var("DS_IME_TEXT", NAME);
 	}
-	crate::audio::SILENT.store(true, Relaxed);
 	crate::input::SYSTEM_OFF.store(true, Relaxed);
+	// The benchmark plays as the player would see and hear it: the rest of the setup is the
+	// preparation's.
+	if stage == Stage::Bench {
+		cfg.paths = paths.clone();
+		let _ = SETUP.set(Setup {
+			stage,
+			player_user: player.user.clone(),
+			own_paths: paths.clone(),
+			player_paths: player,
+			progress: cfg.progress.clone(),
+			runtime: paths.runtime(),
+			store: store.clone(),
+			threads: 0,
+			chunk: None,
+			deadline: None,
+		});
+		cfg.cache = Some(store);
+		return;
+	}
+	crate::audio::SILENT.store(true, Relaxed);
 	// The game's TAA, whatever upscaler the copied settings choose: DLSS's Streamline needs to
 	// see every frame's present and a self-play run presents nothing, and XeSS or FSR
 	// would spend GPU time on frames no one sees. (Until 2026-11-25 a saved upscaler
@@ -481,7 +506,7 @@ fn prepare_files(s: &Setup) {
 		}
 		let _ = std::fs::remove_file(paths.achievements_file());
 	}
-	if s.stage == Stage::Tour {
+	if matches!(s.stage, Stage::Tour | Stage::Bench) {
 		newgame_save_for_part(paths);
 	}
 }
@@ -580,7 +605,11 @@ pub fn start() {
 			let _ = std::fs::remove_file(&args);
 			NEWGAME_STEPS
 		}
-		Stage::Tour => match tour_script(crate::game::source()) {
+		Stage::Tour | Stage::Bench => match if s.stage == Stage::Bench {
+			bench_script(crate::game::source())
+		} else {
+			tour_script(crate::game::source())
+		} {
 			Ok((text, views)) => {
 				// (No '-' in the name: `automate_loadfile=#/prepare-tour.txt`
 				// failed to execute,
@@ -611,7 +640,9 @@ pub fn start() {
 	// The compute programs' guessed variants (the launcher's former first step,
 	// `--precompile-all`) made beside the play on threads of the lowest priority: the
 	// CPU the play leaves idle (`DS_PREPARE_BACKGROUND=0`: none, a test).
-	if std::env::var("DS_PREPARE_BACKGROUND").ok().as_deref() != Some("0") {
+	if s.stage != Stage::Bench
+		&& std::env::var("DS_PREPARE_BACKGROUND").ok().as_deref() != Some("0")
+	{
 		// (The new game's waits run in real time: its list at full speed meanwhile, the
 		// launcher's compute step after it then has that much less to make.
 		// `DS_PREPARE_NG_FULL=0`: at the lowest priority as in the levels,
@@ -632,6 +663,7 @@ pub fn start() {
         let r = match stage {
             Stage::NewGame => p.newgame(),
             Stage::Tour => p.tour(),
+            Stage::Bench => p.bench(),
         };
         let code = match r {
             Ok(()) => {
@@ -1302,7 +1334,10 @@ impl Play {
 		self.sleep(3.0)
 	}
 
-	fn tour(&mut self) -> Result<(), End> {
+	/// From the title into the game on the save (Continue), then the route's automation started
+	/// (`start`: its first marker). The seconds from Continue to the game in play, and the log
+	/// mark from which the route's markers count.
+	fn into_game(&mut self, start: &str) -> Result<(f64, usize), End> {
 		self.title()?;
 		self.step("the main menu: the save continued");
 		let m = self.w.mark();
@@ -1311,27 +1346,103 @@ impl Play {
 		}
 		self.sleep(2.0)?;
 		let m = self.w.mark();
+		let pressed = Instant::now();
 		self.press("cross", 300);
 		if !self.wait_in_game(m, "Crescent Moon Grass", 180.0)? {
 			return Err(End::Failed("not in the game after the load".into()));
 		}
-		self.step("in the game: the tour's start");
-		// The automation's own waits, then its views (`dsport-tour:` before each). One that
+		let load = pressed.elapsed().as_secs_f64();
+		self.step("in the game: the route's start");
+		// The automation's own waits, then its route (a marker before each part). One that
 		// started before the save was loaded had its level loads ignored.
-		if self.w.found("dsport-tour: start", 0) {
+		if self.w.found(start, 0) {
 			return Err(End::Failed(
-				"the tour started before the game was loaded".into(),
+				"the route started before the game was loaded".into(),
 			));
 		}
 		let m = self.w.mark();
-		// (The tour's opening wait ended now that the game is in play:
+		// (The route's opening wait ended now that the game is in play:
 		// `automation_wait_hook`.)
 		SKIP_FIRST_WAIT.store(true, Relaxed);
-		let started = self.wait_for("dsport-tour: start", m, 300.0);
+		let started = self.wait_for(start, m, 300.0);
 		SKIP_FIRST_WAIT.store(false, Relaxed);
 		if !started? {
-			return Err(End::Failed("the tour did not start".into()));
+			return Err(End::Failed("the route did not start".into()));
 		}
+		Ok((load, m))
+	}
+
+	/// The benchmark's route (`bench_script`): each `dsport-bench:` marker's log time cuts the
+	/// recording (`crate::bench`) into loads and segments; the report at the end.
+	fn bench(&mut self) -> Result<(), End> {
+		let mut marks = crate::bench::Marks::default();
+		let (save_load, _) = self.into_game("dsport-bench: start")?;
+		marks.loads
+			.push(("the save (Continue to in game)".into(), save_load));
+		crate::bench::start();
+		self.step("the route");
+		let mut at = self.w.mark();
+		let mut load: Option<(String, f64)> = None;
+		let mut open: Option<(String, u64)> = None;
+		loop {
+			self.sleep(0.25)?;
+			let end = self.w.mark();
+			let new: Vec<(f64, String)> =
+				self.w.since(at)
+					.filter_map(|l| {
+						let rest = &l[l.find("dsport-bench: ")?
+							+ "dsport-bench: ".len()..];
+						let ms = l
+							.strip_prefix('[')?
+							.split(']')
+							.next()?
+							.trim()
+							.parse()
+							.ok()?;
+						Some((ms, rest.trim_end_matches('"').to_string()))
+					})
+					.collect();
+			at = end;
+			for (ms, what) in new {
+				let us = crate::bench::log_ms_to_us(ms);
+				if let Some(tag) = what.strip_prefix("load ") {
+					load = Some((tag.to_string(), ms));
+				} else if let Some(tag) = what.strip_prefix("loaded ") {
+					if let Some((_, from)) = load.take() {
+						marks.loads.push((
+							format!("level {tag}"),
+							(ms - from) / 1000.0,
+						));
+					}
+				} else if let Some(name) = what.strip_prefix("begin ") {
+					open = Some((name.to_string(), us));
+				} else if what == "end" {
+					if let Some((name, from)) = open.take() {
+						marks.segments.push((name, from, us));
+					}
+				} else if what == "done" {
+					let header = bench_header();
+					let dir = SETUP.get().map_or_else(
+						|| crate::paths().user.join("benchmarks"),
+						|s| s.player_user.join("benchmarks"),
+					);
+					match crate::bench::report(&marks, &header, &dir) {
+						Ok(p) => crate::info!(
+							"benchmark: report in {}",
+							p.display()
+						),
+						Err(e) => crate::error!(
+							"benchmark: report not written: {e}"
+						),
+					}
+					return Ok(());
+				}
+			}
+		}
+	}
+
+	fn tour(&mut self) -> Result<(), End> {
+		let (_, m) = self.into_game("dsport-tour: start")?;
 		let s = WAIT_SKIPPED_S.load(Relaxed);
 		crate::info!(
 			"prepare-play: the tour began at {:.0} s ({})",
@@ -1680,6 +1791,132 @@ fn pois(text: &str) -> Vec<Poi> {
 	out
 }
 
+/// The benchmark's route: `DS_BENCH_LEVELS` (default Boletaria 1-1, the Nexus and every other
+/// world's first level), `DS_BENCH_VIEWS` screenshot views a level (default 3) held
+/// `DS_BENCH_DWELL` seconds each (default 8).
+fn bench_script(game: &dsconfig::zar::Source) -> Result<(String, u32), String> {
+	let src = "misc/automation/demonssoulsscreenshots.txt";
+	let shots = game
+		.read(src)
+		.map_err(|e| format!("{src}: {e}"))
+		.map(|b| String::from_utf8_lossy(&b).into_owned())?;
+	let env = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+	let levels: Vec<(u32, u32)> = env("DS_BENCH_LEVELS")
+		.unwrap_or_else(|| "1-1,0-1,2-1,3-1,4-1,5-1".into())
+		.split([',', ';'])
+		.filter_map(|l| level_of(l.trim()))
+		.collect();
+	let views = env("DS_BENCH_VIEWS")
+		.and_then(|v| v.parse().ok())
+		.unwrap_or(3usize);
+	let dwell = env("DS_BENCH_DWELL")
+		.and_then(|v| v.parse().ok())
+		.unwrap_or(8.0f64)
+		.clamp(1.0, 60.0);
+	Ok(bench_lines(
+		&screenshot_views(&shots),
+		&levels,
+		views,
+		dwell,
+	))
+}
+
+/// The benchmark's automation script and its number of parts. Markers (`dsport-bench: ...`):
+/// `load <level>` / `loaded <level>` around each level's load, `begin <name>` / `end` around each
+/// measured segment (a walk with a fight, then the screenshot views held still), `done`.
+fn bench_lines(
+	locs: &[((u32, u32), Vec<(String, f64)>)],
+	levels: &[(u32, u32)],
+	views: usize,
+	dwell: f64,
+) -> (String, u32) {
+	let mark = |m: &str| format!("print \"dsport-bench: {m}\"");
+	let mv = Moves::new(1.0);
+	let mut out: Vec<String> = [
+		"// The benchmark's route (written by the game's benchmark from misc/automation/demonssoulsscreenshots.txt)",
+		"wait 120.0",
+		"waitForLevelLoading",
+		"waitForResourceLoading",
+		"print \"dsport-bench: start\"",
+		"+cp11_characters_playerNoDead 1",
+		"+cp11_characters_playerNoDamage 1",
+		"+cp11_characters_playerNoHit 1",
+	]
+	.map(String::from)
+	.to_vec();
+	let mut parts = 0u32;
+	for lv in levels {
+		let tag = format!("{}-{}", lv.0, lv.1);
+		out.extend([
+			mark(&format!("load {tag}")),
+			format!("+cp11_loadLevel {} {}", lv.0, lv.1),
+			"wait 0.5".into(),
+			"waitForLevelLoading".into(),
+			"waitForResourceLoading".into(),
+			mark(&format!("loaded {tag}")),
+			// (The first seconds after a load stream the rest in: not measured.)
+			"wait 5.0".into(),
+			mark(&format!("begin {tag} walk")),
+		]);
+		mv.walk(&mut out, if *lv == (0, 1) { 0 } else { 4 });
+		out.push(mark("end"));
+		parts += 1;
+		let here: Vec<&Vec<(String, f64)>> = locs
+			.iter()
+			.filter(|(l, _)| l == lv)
+			.map(|(_, c)| c)
+			.collect();
+		let picked: Vec<&&Vec<(String, f64)>> = if here.len() <= views {
+			here.iter().collect()
+		} else {
+			(0..views).map(|i| &here[i * here.len() / views]).collect()
+		};
+		for (i, cam) in picked.iter().enumerate() {
+			let words: Vec<String> =
+				cam.iter().map(|(k, v)| format!("{k}={v:.2}")).collect();
+			out.extend([
+				format!("+SetCameraPos {}", words.join(" ")),
+				"wait 1.0".into(),
+				"waitForResourceLoading".into(),
+				"wait 1.0".into(),
+				mark(&format!("begin {tag} view {}", i + 1)),
+				format!("wait {dwell:.1}"),
+				mark("end"),
+			]);
+			parts += 1;
+		}
+		if !picked.is_empty() {
+			out.extend(["+ToggleDebugCamera", "wait 0.5"].map(String::from));
+		}
+	}
+	out.push(mark("done"));
+	out.push(String::new());
+	(out.join("\n"), parts)
+}
+
+/// The benchmark report's first lines: when, the build, the GPU and driver, the settings.
+fn bench_header() -> String {
+	let mut h = format!(
+		"Regaliant {} benchmark, {} UTC",
+		env!("REGALIANT_VERSION"),
+		crate::utc_stamp()
+	);
+	if let Some(c) = crate::gpu::vk::try_ctx() {
+		// SAFETY: FFI.
+		let props = unsafe { c.instance.get_physical_device_properties(c.pdev) };
+		h.push_str(&format!(
+			"\nGPU: {} (driver {:#x})",
+			c.device_name, props.driver_version
+		));
+	}
+	h.push_str("\nSettings:");
+	for l in crate::pcsettings::state_lines() {
+		h.push_str("\n  ");
+		h.push_str(&l);
+	}
+	h
+}
+
 /// The levels stage's automation script (the title's developer automation, as `tools/tour.py`
 /// and `tools/areas.py` write the development tours) and its number of steps, from the title's
 /// own files: the screenshot positions of `misc/automation/demonssoulsscreenshots.txt` and the
@@ -1704,20 +1941,70 @@ fn tour_script(game: &dsconfig::zar::Source) -> Result<(String, u32), String> {
 	levels_lines(&shots, &poi, &o).ok_or_else(|| format!("no positions in {src}"))
 }
 
-/// The levels stage's script (None: no positions). Each level is loaded once and, in this
-/// order (the gameplay camera before the free one):
-/// - a walk and a fight where it starts (the camera turned, a few steps, the nearest enemy locked
-///   on and attacked; the player can be neither hurt nor killed, `cp11_characters_*`);
-/// - its boss: the player at its fog door's point, walking at it (the driver presses Cross at the
-///   "Enter fog" prompt, `Play::tour`), then fighting it;
-/// - every fourth of its area points that place the player (world 1's), each a walk and a fight;
-/// - the camera at its screenshot positions, `dirs` headings each;
-/// - the gameplay camera back (`ToggleDebugCamera`).
-/// Each step prints `dsport-tour: step <n> (<what>)`, each level `dsport-tour: level <w>-<l>`.
-fn levels_lines(text: &str, poi_text: &str, o: &LevelOpts) -> Option<(String, u32)> {
-	let (per_level, dirs) = (o.per_level, o.dirs);
-	// (level, camera words) in the file's order.
-	let mut locs: Vec<((u32, u32), Vec<(String, f64)>)> = Vec::new();
+/// A control command for the self-play's driver, as an automation line.
+fn ctl(c: &str) -> String {
+	format!("print \"dsport-control: {c}\"")
+}
+
+/// The route's moves at a game speed: waits and holds keep the game time they cover (the waits
+/// count frames, `gamestep`).
+struct Moves {
+	speed: f64,
+}
+
+impl Moves {
+	fn new(speed: f64) -> Moves {
+		Moves {
+			speed: speed.clamp(0.25, 4.0),
+		}
+	}
+
+	fn wait(&self, s: f64) -> String {
+		format!("wait {:.2}", s / self.speed)
+	}
+
+	fn hold_ms(&self, m: f64) -> u64 {
+		((m / self.speed).round() as u64).max(60)
+	}
+
+	/// The nearest enemy locked on and attacked `n` times, a step in after each.
+	fn fight(&self, out: &mut Vec<String>, n: u32) {
+		out.push(ctl("press r3 200ms"));
+		out.push(self.wait(0.5));
+		for _ in 0..n {
+			out.extend([
+				ctl("press r1 200ms"),
+				self.wait(0.8),
+				ctl(&format!("stick l 0 -127 {}", self.hold_ms(300.0))),
+				self.wait(0.45),
+			]);
+		}
+		out.push(ctl("press r3 200ms"));
+		out.push(self.wait(0.3));
+	}
+
+	/// The camera turned, a few steps forward, a fight, the camera turned back.
+	fn walk(&self, out: &mut Vec<String>, attacks: u32) {
+		out.extend([
+			ctl(&format!("stick r 127 0 {}", self.hold_ms(1500.0))),
+			self.wait(2.0),
+			ctl(&format!("stick l 0 -127 {}", self.hold_ms(2000.0))),
+			self.wait(2.5),
+		]);
+		if attacks > 0 {
+			self.fight(out, attacks);
+		}
+		out.extend([
+			ctl(&format!("stick r -127 0 {}", self.hold_ms(1500.0))),
+			self.wait(2.0),
+		]);
+	}
+}
+
+/// The screenshot positions of `misc/automation/demonssoulsscreenshots.txt`: (level, camera
+/// words) in the file's order.
+fn screenshot_views(text: &str) -> Vec<((u32, u32), Vec<(String, f64)>)> {
+	let mut locs = Vec::new();
 	for line in text.lines() {
 		let l = line.trim();
 		let Some(rest) = l.strip_prefix("*callmacro doArea") else {
@@ -1746,6 +2033,22 @@ fn levels_lines(text: &str, poi_text: &str, o: &LevelOpts) -> Option<(String, u3
 			locs.push(((w, lv), cam));
 		}
 	}
+	locs
+}
+
+/// The levels stage's script (None: no positions). Each level is loaded once and, in this
+/// order (the gameplay camera before the free one):
+/// - a walk and a fight where it starts (the camera turned, a few steps, the nearest enemy locked
+///   on and attacked; the player can be neither hurt nor killed, `cp11_characters_*`);
+/// - its boss: the player at its fog door's point, walking at it (the driver presses Cross at the
+///   "Enter fog" prompt, `Play::tour`), then fighting it;
+/// - every fourth of its area points that place the player (world 1's), each a walk and a fight;
+/// - the camera at its screenshot positions, `dirs` headings each;
+/// - the gameplay camera back (`ToggleDebugCamera`).
+/// Each step prints `dsport-tour: step <n> (<what>)`, each level `dsport-tour: level <w>-<l>`.
+fn levels_lines(text: &str, poi_text: &str, o: &LevelOpts) -> Option<(String, u32)> {
+	let (per_level, dirs) = (o.per_level, o.dirs);
+	let locs = screenshot_views(text);
 	let points = pois(poi_text);
 	if locs.is_empty() && points.is_empty() {
 		return None;
@@ -1822,40 +2125,8 @@ fn levels_lines(text: &str, poi_text: &str, o: &LevelOpts) -> Option<(String, u3
     .map(String::from)
     .to_vec();
 	let mut steps = 0u32;
-	let ctl = |c: &str| format!("print \"dsport-control: {c}\"");
-	// Waits and holds of the walks and fights at the game's speed (the game time they cover
-	// stays; the waits count frames, `gamestep`).
-	let sp = o.speed.clamp(0.25, 4.0);
-	let w = |s: f64| format!("wait {:.2}", s / sp);
-	let ms = |m: f64| ((m / sp).round() as u64).max(60);
-	// The nearest enemy locked on and attacked `n` times, a step in after each.
-	let fight = |out: &mut Vec<String>, n: u32| {
-		out.push(ctl("press r3 200ms"));
-		out.push(w(0.5));
-		for _ in 0..n {
-			out.extend([
-				ctl("press r1 200ms"),
-				w(0.8),
-				ctl(&format!("stick l 0 -127 {}", ms(300.0))),
-				w(0.45),
-			]);
-		}
-		out.push(ctl("press r3 200ms"));
-		out.push(w(0.3));
-	};
-	// The camera turned, a few steps forward, a fight, the camera turned back.
-	let walk = |out: &mut Vec<String>, attacks: u32| {
-		out.extend([
-			ctl(&format!("stick r 127 0 {}", ms(1500.0))),
-			w(2.0),
-			ctl(&format!("stick l 0 -127 {}", ms(2000.0))),
-			w(2.5),
-		]);
-		if attacks > 0 {
-			fight(out, attacks);
-		}
-		out.extend([ctl(&format!("stick r -127 0 {}", ms(1500.0))), w(2.0)]);
-	};
+	let mv = Moves::new(o.speed);
+	let (w, ms) = (|s: f64| mv.wait(s), |m: f64| mv.hold_ms(m));
 	let shot = |out: &mut Vec<String>, name: String| {
 		if o.shots {
 			out.push(format!("print \"dsport-shot: {name}\""));
@@ -1880,7 +2151,7 @@ fn levels_lines(text: &str, poi_text: &str, o: &LevelOpts) -> Option<(String, u3
 			"print \"dsport-tour: step {steps} (walk {tag} start)\""
 		));
 		shot(&mut out, format!("lv{ftag}_start"));
-		walk(&mut out, if *lv == (0, 1) { 0 } else { 4 });
+		mv.walk(&mut out, if *lv == (0, 1) { 0 } else { 4 });
 		// The boss through its fog door (its point is at the fog: the prompt comes at once,
 		// and the driver presses it), then three rounds of a lock-on and
 		// attacks with the camera turned between them (the door's way in
@@ -1914,7 +2185,7 @@ fn levels_lines(text: &str, poi_text: &str, o: &LevelOpts) -> Option<(String, u3
 			out.push(w(5.0));
 			shot(&mut out, format!("lv{ftag}_boss"));
 			for _ in 0..3 {
-				fight(&mut out, 4);
+				mv.fight(&mut out, 4);
 				out.extend([ctl(&format!("stick r 127 0 {}", ms(800.0))), w(1.2)]);
 			}
 			shot(&mut out, format!("lv{ftag}_fight"));
@@ -1968,7 +2239,7 @@ fn levels_lines(text: &str, poi_text: &str, o: &LevelOpts) -> Option<(String, u3
 			if k == 0 {
 				shot(&mut out, format!("lv{ftag}_area"));
 			}
-			walk(&mut out, 4);
+			mv.walk(&mut out, 4);
 		}
 		// The camera at the screenshot positions (`per_level` spread over the level's list,
 		// 0 all), `dirs` headings each.
@@ -2060,6 +2331,42 @@ mod tests {
 	/// The levels from texts of the title's shapes (made-up positions and names): each level
 	/// loaded once, a walk where it starts, its boss, every fourth area point, its camera
 	/// positions with their headings, the macro's own lines and unplaced points skipped.
+	#[test]
+	fn bench_route() {
+		let text = "*callmacro doArea \"Area A\" \"#/a/A_0.png\" 1 1 posX=1.00 posY=2.00 posZ=3.00 eulerX=-5.00 eulerY=300.00 eulerZ=0.00\n\
+            *callmacro doArea \"Area A\" \"#/a/A_1.png\" 1 1 posX=4.00 posY=5.00 posZ=6.00 eulerX=0.00 eulerY=10.00 eulerZ=0.00\n\
+            *callmacro doArea \"Area B\" \"#/b/B_0.png\" 2 1 posX=7.00 posY=8.00 posZ=9.00 eulerX=0.00 eulerY=90.00 eulerZ=0.00\n";
+		let views = super::screenshot_views(text);
+		assert_eq!(views.len(), 3);
+		// 1-1: its walk and one of its two views; 0-1 (no views here): its walk.
+		let (s, parts) = super::bench_lines(&views, &[(1, 1), (0, 1)], 1, 8.0);
+		assert_eq!(parts, 3);
+		let order = [
+			"dsport-bench: start",
+			"dsport-bench: load 1-1",
+			"+cp11_loadLevel 1 1",
+			"dsport-bench: loaded 1-1",
+			"dsport-bench: begin 1-1 walk",
+			"dsport-bench: end",
+			"+SetCameraPos posX=1.00",
+			"dsport-bench: begin 1-1 view 1",
+			"wait 8.0",
+			"+ToggleDebugCamera",
+			"dsport-bench: load 0-1",
+			"dsport-bench: begin 0-1 walk",
+			"dsport-bench: done",
+		];
+		let mut at = 0;
+		for m in order {
+			at += s[at..]
+				.find(m)
+				.unwrap_or_else(|| panic!("{m} missing or out of order"));
+		}
+		// No fight in the Nexus: its walk has no lock-on.
+		let nexus = &s[s.find("begin 0-1 walk").unwrap()..];
+		assert!(!nexus.contains("press r3"));
+	}
+
 	#[test]
 	fn levels() {
 		let text = "*macro doAreaInternal areaName screenshotName world level camX camY camZ camRotX camRotY camRotZ\n\

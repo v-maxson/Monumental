@@ -9,6 +9,7 @@
 mod log;
 mod achievements;
 mod audio;
+mod bench;
 mod camhook;
 mod cpucheck;
 mod cullread;

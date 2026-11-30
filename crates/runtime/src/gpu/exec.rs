@@ -1778,10 +1778,15 @@ fn reap_dead_pipes() {
 	PIPE_EVICTS[1].fetch_add(free.len() as u64, Ordering::Relaxed);
 }
 
+/// Compute and graphics pipelines alive now.
+pub(crate) fn pipelines_alive() -> usize {
+	PIPES.lock().as_ref().map_or(0, |m| m.len())
+		+ GFX_PIPES.lock().as_ref().map_or(0, |m| m.len())
+}
+
 /// Status line part: pipelines alive, the budget, evicted and destroyed.
 pub(crate) fn pipe_evict_line() -> String {
-	let live = PIPES.lock().as_ref().map_or(0, |m| m.len())
-		+ GFX_PIPES.lock().as_ref().map_or(0, |m| m.len());
+	let live = pipelines_alive();
 	format!(
 		"pipelines alive {live} (at most {} at once; budget {}), {} evicted idle in {} rounds, {} destroyed",
 		PIPE_EVICTS[3].load(Ordering::Relaxed).max(live as u64),
