@@ -108,7 +108,7 @@ const WAIT_LIMIT: Duration = Duration::from_secs(2);
 /// Whether replay iterations are running: the command processors skip
 /// flips, display-buffer waits and EOP interrupts.
 pub fn replaying() -> bool {
-	REPLAYING.load(Ordering::Relaxed)
+	crate::DEV && REPLAYING.load(Ordering::Relaxed)
 }
 
 /// The title's submission path: waits while the replay holds the title.

@@ -261,6 +261,7 @@ impl Layout3d {
 	}
 
 	/// The whole volume as tightly packed rows and slices.
+	#[cfg(test)]
 	pub fn detile(&self, src: &[u8], dst: &mut Vec<u8>) {
 		let e = 1usize << self.elem_log2;
 		dst.clear();

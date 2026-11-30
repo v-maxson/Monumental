@@ -844,7 +844,8 @@ fn init_inner() -> Result<(), String> {
 				"DS_GPU_CHECKPOINTS=1 but VK_NV_device_diagnostic_checkpoints is unavailable"
 			);
 		}
-		let want_stats = std::env::var("DS_PIPELINE_STATS").ok().as_deref() == Some("1");
+		let want_stats = crate::DEV
+			&& std::env::var("DS_PIPELINE_STATS").ok().as_deref() == Some("1");
 		let has_stats = want_stats
 			&& instance
 				.enumerate_device_extension_properties(pdev)

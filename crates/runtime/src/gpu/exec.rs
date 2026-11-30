@@ -12996,7 +12996,8 @@ pub fn profiling_on() -> bool {
 
 fn profiling() -> bool {
 	static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-	*ON.get_or_init(|| std::env::var("DS_PROFILE_GPU").ok().as_deref() == Some("1"))
+	crate::DEV
+		&& *ON.get_or_init(|| std::env::var("DS_PROFILE_GPU").ok().as_deref() == Some("1"))
 }
 
 /// A chunk of a held run as its worker recorded it (`Exec::held_chunk_end`): its batches stay

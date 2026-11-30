@@ -114,6 +114,10 @@ pub struct Config {
 	pub headless: bool,
 }
 
+/// Development tools (frame capture and replay, profilers, self-checks, the control
+/// console beyond the self-play's presses): built with `--features dev`, absent otherwise.
+pub const DEV: bool = cfg!(feature = "dev");
+
 static RUN_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 static PATHS: std::sync::OnceLock<dsconfig::paths::Paths> = std::sync::OnceLock::new();
 
@@ -580,6 +584,12 @@ fn poll_control(path: &Path, offset: &mut u64) {
 	{
 		let mut parts = line.split_whitespace();
 		let cmd = parts.next().unwrap_or("");
+		if !DEV && !matches!(cmd, "press" | "stick") {
+			warn!(
+				"control: '{cmd}' is a development command (build with --features dev)"
+			);
+			continue;
+		}
 		let flip = gpu::FRAMES.load(std::sync::atomic::Ordering::Relaxed);
 		let result = match cmd {
 			"press" => {
@@ -3808,7 +3818,7 @@ This happens when other software takes that range. Restart the PC and try again.
 	if cfg.compile_bench.is_some() || cfg.precompile_all.is_some() {
 		gpu::fe2::specs_as_hosted();
 	}
-	if let Some(a) = &cfg.compile_bench {
+	if let Some(a) = cfg.compile_bench.as_ref().filter(|_| DEV) {
 		let code = gpu::compbench::run(a, game::source());
 		gpu::pcache::clear_crash_suspects();
 		log::flush();

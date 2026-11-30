@@ -1597,7 +1597,8 @@ pub fn present(src: Source) -> bool {
 			);
 		}
 		// The frame watch's copy of the frame as shown (before the window's scaling).
-		if super::framewatch::ON.load(std::sync::atomic::Ordering::Relaxed)
+		if crate::DEV
+			&& super::framewatch::ON.load(std::sync::atomic::Ordering::Relaxed)
 			&& !p.watch_failed
 		{
 			if p.watch.is_none() {

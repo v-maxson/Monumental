@@ -39,7 +39,7 @@ struct State {
 }
 
 pub fn on() -> bool {
-	ON.load(Ordering::Relaxed)
+	crate::DEV && ON.load(Ordering::Relaxed)
 }
 
 /// The timeline's clock (the performance counter).

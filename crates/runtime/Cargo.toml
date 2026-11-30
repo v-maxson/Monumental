@@ -14,6 +14,12 @@ rust-version.workspace = true
 name = "dsport"
 path = "src/main.rs"
 
+[features]
+# Development tools (`crate::DEV`): frame capture and replay, the profilers and timeline, the
+# frame watch, the GPU self-checks, pipeline statistics, `--compile-bench` and the control
+# console's commands beyond the self-play's. Player packages are built without it.
+dev = []
+
 [dependencies]
 sce-elf = { path = "../sce-elf" }
 dsconfig = { path = "../dsconfig" }

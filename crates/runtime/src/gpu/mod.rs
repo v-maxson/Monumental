@@ -4563,10 +4563,11 @@ const PROFILE_KINDS: [&str; 6] = ["gfx", "acb", "par", "cpar", "prep", "submit"]
 /// profiles of an otherwise unprofiled run, whose timers and statistics
 /// would show up in them).
 pub fn start_profiler() {
-	if !matches!(
-		std::env::var("DS_PROFILE_GPU").ok().as_deref(),
-		Some("1" | "2")
-	) {
+	if !crate::DEV
+		|| !matches!(
+			std::env::var("DS_PROFILE_GPU").ok().as_deref(),
+			Some("1" | "2")
+		) {
 		return;
 	}
 	// `DS_PROFILE_MS=<ms>`: the sampling period (default 10).

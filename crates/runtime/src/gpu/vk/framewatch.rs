@@ -63,6 +63,9 @@ pub static STATS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
 /// `DS_FRAME_WATCH=1` turns it on at start.
 pub fn init_from_env() {
+	if !crate::DEV {
+		return;
+	}
 	static ONCE: std::sync::Once = std::sync::Once::new();
 	ONCE.call_once(init_env);
 }
@@ -645,7 +648,7 @@ static HEADLESS_FAILED: AtomicBool = AtomicBool::new(false);
 
 /// A flipped frame while no presenter runs (`present::present` without a window).
 pub fn headless(image: vk::Image, layout: vk::ImageLayout, w: u32, h: u32) {
-	if !ON.load(Relaxed) || HEADLESS_FAILED.load(Relaxed) {
+	if !crate::DEV || !ON.load(Relaxed) || HEADLESS_FAILED.load(Relaxed) {
 		return;
 	}
 	let c = super::ctx();

@@ -33,9 +33,10 @@ fn extension(path: &str) -> String {
 /// reported for logging (e.g. `.ctxc` for texture chunks).
 fn traced(path: &str) -> bool {
 	static PAT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-	PAT.get_or_init(|| std::env::var("DS_TRACE_IO").ok().filter(|p| !p.is_empty()))
-		.as_deref()
-		.is_some_and(|p| path.contains(p))
+	crate::DEV
+		&& PAT.get_or_init(|| std::env::var("DS_TRACE_IO").ok().filter(|p| !p.is_empty()))
+			.as_deref()
+			.is_some_and(|p| path.contains(p))
 }
 
 /// Counts an event; true for the first `LOG_FIRST` of its API, extension

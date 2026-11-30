@@ -21,6 +21,9 @@ static PROFILE: Mutex<Option<Profile>> = Mutex::new(None);
 
 /// Starts the sampler if `DS_PROFILE_GUEST=1`.
 pub fn start() {
+	if !crate::DEV {
+		return;
+	}
 	if std::env::var("DS_PROFILE_GUEST").ok().as_deref() != Some("1") {
 		return;
 	}
@@ -225,6 +228,9 @@ static TRACE: Mutex<Option<Trace>> = Mutex::new(None);
 
 /// Starts the flight recorder if `DS_HITCH_TRACE=1`.
 pub fn start_trace() {
+	if !crate::DEV {
+		return;
+	}
 	if std::env::var("DS_HITCH_TRACE").ok().as_deref() != Some("1") {
 		return;
 	}

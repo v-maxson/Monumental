@@ -24,6 +24,9 @@ struct Capture {
 static ACTIVE: Mutex<Option<Capture>> = Mutex::new(None);
 
 pub fn init_from_env() {
+	if !crate::DEV {
+		return;
+	}
 	if let Some(n) = std::env::var("DS_CAPTURE")
 		.ok()
 		.and_then(|v| v.trim().parse::<u64>().ok())
@@ -39,7 +42,7 @@ pub fn arm_next() {
 }
 
 pub fn capturing() -> bool {
-	ACTIVE.try_lock().is_some_and(|g| g.is_some())
+	crate::DEV && ACTIVE.try_lock().is_some_and(|g| g.is_some())
 }
 
 /// A frame is being captured (set and cleared with `ACTIVE`'s capture):
@@ -315,6 +318,9 @@ fn note_textures(
 /// stencil that changed (and the nonzero stencil count) are reported, and
 /// the color target is written to draws/<event>_<address>.png.
 pub fn draw_dumps() -> bool {
+	if !crate::DEV {
+		return false;
+	}
 	let Some((lo, hi)) = dumps_env() else {
 		return false;
 	};
@@ -411,7 +417,7 @@ fn vs_listed(cp: &Cp) -> bool {
 /// report reads its targets (and vertex dumps) after it, so it completes
 /// first.
 pub fn listed_draw(cp: &Cp) -> bool {
-	CAPTURE_ON.load(Ordering::Relaxed) && (ps_listed(cp) || vs_listed(cp))
+	crate::DEV && CAPTURE_ON.load(Ordering::Relaxed) && (ps_listed(cp) || vs_listed(cp))
 }
 
 /// `vs_dump` for the vertex program at `addr`: also while a frame is
@@ -419,7 +425,8 @@ pub fn listed_draw(cp: &Cp) -> bool {
 pub fn vs_dump_for(addr: u64) -> Option<(u32, u32, u32)> {
 	let v = vs_dump_env()?;
 	(draw_dumps()
-		|| (CAPTURE_ON.load(Ordering::Relaxed)
+		|| (crate::DEV
+			&& CAPTURE_ON.load(Ordering::Relaxed)
 			&& DRAW_VS.lock().as_ref().is_some_and(|l| l.contains(&addr))))
 	.then_some(v)
 }

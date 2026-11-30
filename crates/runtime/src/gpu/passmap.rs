@@ -37,7 +37,7 @@ pub fn arm(flips: u64) -> Result<(), String> {
 /// Whether a map is armed (the draw and dispatch paths' one check).
 #[inline]
 pub fn armed() -> bool {
-	ARMED.load(Relaxed)
+	crate::DEV && ARMED.load(Relaxed)
 }
 
 /// The flip now when it is in the window (a flip past it disarms).

@@ -30,7 +30,8 @@ static LOGGED: AtomicU64 = AtomicU64::new(0);
 
 pub fn enabled() -> bool {
 	static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-	*ON.get_or_init(|| std::env::var("DS_GPU_VERIFY").ok().as_deref() == Some("1"))
+	crate::DEV
+		&& *ON.get_or_init(|| std::env::var("DS_GPU_VERIFY").ok().as_deref() == Some("1"))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -47,7 +48,8 @@ enum Kind {
 /// `DS_ARGS_CHECK=1` (diagnosis): indirect draws' arguments checked after their batch.
 pub fn args_check_on() -> bool {
 	static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-	*ON.get_or_init(|| std::env::var("DS_ARGS_CHECK").ok().as_deref() == Some("1"))
+	crate::DEV
+		&& *ON.get_or_init(|| std::env::var("DS_ARGS_CHECK").ok().as_deref() == Some("1"))
 }
 
 /// [checked, differed, unverifiable (written again by later work)].
@@ -136,6 +138,9 @@ impl Drop for Staging {
 /// `DS_SHADOW_SHARE_CHECK=<n>`: check every n-th copy in from a shared copy
 /// (0: none).
 pub fn share_check_every() -> u64 {
+	if !crate::DEV {
+		return 0;
+	}
 	static N: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 	*N.get_or_init(|| {
 		std::env::var("DS_SHADOW_SHARE_CHECK")

@@ -57,6 +57,9 @@ static CFG_INIT: std::sync::Once = std::sync::Once::new();
 static ARMED: AtomicBool = AtomicBool::new(false);
 
 fn cfg() -> Option<Cfg> {
+	if !crate::DEV {
+		return None;
+	}
 	CFG_INIT.call_once(|| {
 		if let Some(c) = std::env::var("DS_EMU_CHECK").ok().and_then(|v| parse(&v)) {
 			*CFG.write() = Some(c);
