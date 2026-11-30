@@ -1381,12 +1381,13 @@ impl Play {
 	/// recording (`crate::bench`) into loads and segments; the report at the end.
 	fn bench(&mut self) -> Result<(), End> {
 		let mut marks = crate::bench::Marks::default();
-		let (save_load, _) = self.into_game("dsport-bench: start")?;
+		let (save_load, from) = self.into_game("dsport-bench: start")?;
 		marks.loads
 			.push(("the save (Continue to in game)".into(), save_load));
 		crate::bench::start();
 		self.step("the route");
-		let mut at = self.w.mark();
+		// (From before the route began: its first level's load is marked right after its start.)
+		let mut at = from;
 		let mut load: Option<(String, f64)> = None;
 		let mut open: Option<(String, u64)> = None;
 		loop {
