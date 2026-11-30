@@ -18,7 +18,7 @@
 //! (plain HTTP allowed there only).
 
 use crate::{App, TITLE, VERSION, ui};
-use dsconfig::paths::{GAME_EXE, LAUNCHER_EXE, Layout, PORTABLE_MARKER};
+use dsconfig::paths::{GAME_EXE, LAUNCHER_EXE, Layout};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -193,12 +193,11 @@ pub fn own_files(install: &Path) -> Vec<PathBuf> {
 }
 
 /// The package files this version knows (`scripts\package.ps1`'s allowlist: the launcher, the game
-/// and what Uninstall removes by name; the portable marker is the player's).
+/// and what Uninstall removes by name).
 fn package_names() -> Vec<String> {
 	let mut v = vec![LAUNCHER_EXE.to_string()];
 	v.extend(crate::uninstall::PACKAGE_FILES
 		.iter()
-		.filter(|n| **n != PORTABLE_MARKER)
 		.map(|n| n.to_string()));
 	v
 }
@@ -237,8 +236,7 @@ fn valid_name(n: &str) -> Option<String> {
 		}
 	}
 	let lower = n.to_ascii_lowercase();
-	if lower == PORTABLE_MARKER
-		|| lower.starts_with("user\\")
+	if lower.starts_with("user\\")
 		|| lower == "upscalers\\nvngx_dlss.dll"
 		|| lower.starts_with(".regaliant-")
 	{
@@ -1780,9 +1778,6 @@ mod tests {
 			"x.exe:stream",
 			"user/saves/x",
 			"user./saves/x",
-			"portable.txt",
-			"portable.txt.",
-			"portable.txt ",
 			"upscalers/nvngx_dlss.dll",
 			"upscalers/nvngx_dlss.dll.",
 			"UPSCAL~1/nvngx_dlss.dll",

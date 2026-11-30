@@ -181,10 +181,9 @@ playing are the same. Slower drives and processors were not measured.
 
 Settings, saves and logs
 ------------------------
-- Settings, key bindings and saves: %APPDATA%\Regaliant.
-- Logs, prepared shaders and the game's own temporary files: %LOCALAPPDATA%\Regaliant.
-- Portable use: an empty file named portable.txt next to regaliant.exe keeps everything in a
-  "user" folder beside it.
+- Everything (settings, key bindings, saves, logs, prepared shaders, the game's own temporary
+  files) is in the "user" folder beside regaliant.exe. Keep Regaliant in a folder of its own
+  that Windows lets you write to, such as C:\Demon's Souls, not in Program Files.
 - Logs leave out your user name, your computer's name and your profile folder.
 
 

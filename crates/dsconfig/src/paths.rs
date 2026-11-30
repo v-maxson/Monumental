@@ -6,17 +6,12 @@
 //!   unless another folder is chosen. A package elsewhere in the checkout (its `dist\`) is an
 //!   install: 2026-11-15, one run from there took the development layout, whose GPU work is off
 //!   unless the run sets DS_GPU=1, and showed a black screen.
-//! - Portable (`portable.txt` beside the executable, or `DSPORT_HOME=<folder>`): everything in
-//!   `<exe folder>\user` (or that folder).
-//! - Installed (anything else): settings, key bindings, saves and their backups in
-//!   `%APPDATA%\Regaliant`; logs, prepared shaders and the game's own runtime folders in
-//!   `%LOCALAPPDATA%\Regaliant`.
+//! - Anywhere else: everything (settings, saves, logs, prepared shaders, the game's runtime
+//!   folders) in `<exe folder>\user`, or in `DSPORT_HOME=<folder>`. Nothing goes to the Windows
+//!   user profile, so the folder must be one the player can write to (`Paths::folder_problem`).
 
 use std::path::{Path, PathBuf};
 
-/// The folder name under `%APPDATA%` and `%LOCALAPPDATA%`.
-pub const APP_FOLDER: &str = "Regaliant";
-pub const PORTABLE_MARKER: &str = "portable.txt";
 /// The runtime's and the launcher's file names as shipped (the package names the development
 /// build's runtime, `GAME_EXE_DEV`, `GAME_EXE`).
 pub const GAME_EXE: &str = "regaliant.exe";
@@ -37,7 +32,16 @@ pub fn game_exe_in(dir: &Path) -> PathBuf {
 pub enum Layout {
 	Dev,
 	Portable,
-	Installed,
+}
+
+/// Why the programs' folder cannot hold Regaliant's files (`Paths::folder_problem`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderProblem {
+	/// Under a folder Windows protects (Program Files, Windows, ProgramData), though this
+	/// process could write there (run as administrator): other starts may not.
+	Protected,
+	/// No file can be written there.
+	NotWritable,
 }
 
 #[derive(Clone, Debug)]
@@ -88,9 +92,6 @@ impl Paths {
 		if let Some(home) = std::env::var_os("DSPORT_HOME").filter(|h| !h.is_empty()) {
 			return portable(PathBuf::from(home));
 		}
-		if exe_dir.join(PORTABLE_MARKER).is_file() {
-			return portable(exe_dir.join("user"));
-		}
 		if let Some(root) = dev_root(&exe_dir) {
 			let data = root.join("local-data");
 			return Paths {
@@ -101,23 +102,33 @@ impl Paths {
 				root: Some(root),
 			};
 		}
-		Paths::installed(&exe_dir)
+		portable(exe_dir.join("user"))
 	}
 
-	/// The installed layout's folders for a program in `exe_dir`.
-	pub fn installed(exe_dir: &Path) -> Paths {
-		let env_dir = |name: &str| {
-			std::env::var_os(name)
-				.map(PathBuf::from)
-				.unwrap_or_else(|| exe_dir.to_path_buf())
-		};
-		Paths {
-			layout: Layout::Installed,
-			exe_dir: exe_dir.to_path_buf(),
-			user: env_dir("APPDATA").join(APP_FOLDER),
-			cache: env_dir("LOCALAPPDATA").join(APP_FOLDER),
-			root: None,
+	/// Whether the files can live beside the programs: their folder is not under one Windows
+	/// protects, and a file can be written in `user`. None: fine (and always in a checkout).
+	pub fn folder_problem(&self) -> Option<FolderProblem> {
+		if self.layout == Layout::Dev {
+			return None;
 		}
+		let probe = self.user.join(".write-test");
+		let writable = std::fs::create_dir_all(&self.user).is_ok()
+			&& std::fs::write(&probe, b"").is_ok();
+		let _ = std::fs::remove_file(&probe);
+		if !writable {
+			return Some(FolderProblem::NotWritable);
+		}
+		let protected = [
+			"ProgramFiles",
+			"ProgramFiles(x86)",
+			"ProgramW6432",
+			"SystemRoot",
+			"ProgramData",
+		]
+		.iter()
+		.filter_map(std::env::var_os)
+		.any(|root| starts_with_ignore_case(&self.exe_dir, Path::new(&root)));
+		protected.then_some(FolderProblem::Protected)
 	}
 
 	pub fn current() -> Paths {
@@ -167,11 +178,6 @@ impl Paths {
 	/// Copies of earlier saves, newest last by name.
 	pub fn save_backups(&self) -> PathBuf {
 		self.user.join("save-backups")
-	}
-
-	/// The save folder in use (one line; the PC tab's Save Folder).
-	pub fn save_folder_record(&self) -> PathBuf {
-		self.user.join("save-folder.txt")
 	}
 
 	/// One folder per run (log, crash report, screenshots).
@@ -253,6 +259,18 @@ impl Paths {
 	}
 }
 
+/// Whether `p` lies under `root`, comparing components without case (Windows paths).
+fn starts_with_ignore_case(p: &Path, root: &Path) -> bool {
+	let mut p = p.components();
+	root.components().all(|r| {
+		p.next().is_some_and(|c| {
+			c.as_os_str()
+				.to_string_lossy()
+				.eq_ignore_ascii_case(&r.as_os_str().to_string_lossy())
+		})
+	})
+}
+
 /// Reads `key = value` lines (`#` comments, blank lines skipped).
 pub fn read_kv(path: &Path) -> Vec<(String, String)> {
 	let Ok(t) = std::fs::read_to_string(path) else {
@@ -332,25 +350,41 @@ mod tests {
 			let pkg = dev.join("dist").join("Regaliant-0.1.0");
 			std::fs::create_dir_all(&pkg).unwrap();
 			let p = Paths::for_exe(&pkg.join(GAME_EXE));
-			assert_eq!(p.layout, Layout::Installed);
+			assert_eq!(p.layout, Layout::Portable);
+			assert_eq!(p.user, pkg.join("user"));
 
 			let rel = tmp.join("Games").join("Regaliant");
 			std::fs::create_dir_all(&rel).unwrap();
 			// (A stray local-data folder above a player's folder.)
 			std::fs::create_dir_all(tmp.join("local-data")).unwrap();
 			let p = Paths::for_exe(&rel.join(GAME_EXE));
-			assert_eq!(p.layout, Layout::Installed);
-			assert!(p.user.ends_with(APP_FOLDER) && p.cache.ends_with(APP_FOLDER));
-			assert_eq!(p.upscalers(), rel.join("upscalers"));
-
-			std::fs::write(rel.join(PORTABLE_MARKER), "").unwrap();
-			let p = Paths::for_exe(&rel.join(GAME_EXE));
 			assert_eq!(p.layout, Layout::Portable);
 			assert_eq!(p.user, rel.join("user"));
+			assert_eq!(p.cache, rel.join("user"));
 			assert_eq!(p.logs(), rel.join("user").join("logs"));
 			assert_eq!(p.shaders(), rel.join("user").join("shaders"));
+			assert_eq!(p.upscalers(), rel.join("upscalers"));
+			assert_eq!(p.folder_problem(), None);
 		}
 		let _ = std::fs::remove_dir_all(&tmp);
+	}
+
+	#[test]
+	fn protected_roots() {
+		let root = Path::new(r"C:\Program Files");
+		assert!(starts_with_ignore_case(
+			Path::new(r"c:\program files\Regaliant"),
+			root
+		));
+		assert!(!starts_with_ignore_case(
+			Path::new(r"C:\Program Files Games\Regaliant"),
+			root
+		));
+		assert!(!starts_with_ignore_case(
+			Path::new(r"C:\Demon's Souls"),
+			root
+		));
+		assert!(!starts_with_ignore_case(Path::new(r"C:\"), root));
 	}
 
 	#[test]

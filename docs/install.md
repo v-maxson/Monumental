@@ -15,7 +15,7 @@ See [System requirements](requirements.md) for what was tested.
 ## Install
 
 1. Download `Regaliant-<version>.zip` from the [latest release](https://github.com/SulphurS16/Regaliant/releases/latest).
-2. Right click the zip, choose **Extract All...**, and pick a folder, for example 'C:\Games\Regaliant'.
+2. Right click the zip, choose **Extract All...**, and pick a folder of its own at the root of a drive, for example 'C:\Demon's Souls'. Regaliant keeps its settings, saves, logs and prepared shaders in a 'user' folder beside its programs, so the folder must be one Windows lets you write to: not 'Program Files' or another folder Windows protects (the launcher warns if it is).
 3. Start 'regaliant-launcher.exe'. If Windows says "Windows protected your PC" (the programs are not code-signed), click **More info**, then **Run anyway**.
 4. On **Game**, choose the game folder with **Folder...**, or a .zar archive of it with **.zar file...**. The launcher checks it and says what is missing.
 5. Click **Play**. The first time, the launcher prepares the game's shaders before the game starts: the game plays a new game and its levels by itself in the background, hidden and silent, to learn them. This takes about an hour once on a fast PC and longer on others, and the launcher says how long. It can be stopped and continued later, and turned off on the **Shaders** page. On battery, Play starts the game without preparing: plug in the PC, then press **Play** or **Prepare now**.
@@ -46,10 +46,8 @@ The processor decompresses the archive while the game reads it. From the drive i
 
 ## Update
 
-Unzip the new release over the old one or into a new folder, and start its 'regaliant-launcher.exe'. Settings, key bindings and saves are in '%APPDATA%\Regaliant', which every version uses. Prepared shaders in '%LOCALAPPDATA%\Regaliant' carry on too.
+Unzip the new release over the old one and start its 'regaliant-launcher.exe'. Settings, key bindings, saves and prepared shaders are in the 'user' folder beside it, which an update never replaces. To use a new folder instead, move the 'user' folder into it.
 
 ## Uninstall
 
-Delete the folder. Settings and saves are in '%APPDATA%\Regaliant', logs and prepared shaders in '%LOCALAPPDATA%\Regaliant'.
-
-To keep everything in one place instead, put an empty file named 'portable.txt' next to 'regaliant.exe'. Settings, saves, logs and prepared shaders then go to a 'user' folder beside it, and deleting the game's folder removes them all. To keep your saves and settings, first copy what '%APPDATA%\Regaliant' holds into that 'user' folder.
+Delete the folder. Everything Regaliant keeps is in it, your saves too (in 'user\saves'): copy that folder first to keep them.

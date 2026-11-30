@@ -69,9 +69,8 @@ const NAME: &str = "Prepare";
 /// screens by their texts, as the development drivers do.
 const TEXT_HOOK: &str = "86d2ee:r13+8*:r13+10*";
 
-/// PC settings never taken from the player's: where saves are kept (the Save Folder may be the
-/// player's Documents or Saved Games) and a PS5 import asked for.
-const PRIVATE_SETTINGS: [&str; 2] = ["Setting_PC_SaveFolder", "Setting_PC_ImportSaves"];
+/// PC settings never taken from the player's: a PS5 import asked for.
+const PRIVATE_SETTINGS: [&str; 1] = ["Setting_PC_ImportSaves"];
 
 struct Setup {
 	stage: Stage,
@@ -480,9 +479,7 @@ fn prepare_files(s: &Setup) {
 		] {
 			let _ = std::fs::remove_dir_all(d);
 		}
-		for f in [paths.save_folder_record(), paths.achievements_file()] {
-			let _ = std::fs::remove_file(f);
-		}
+		let _ = std::fs::remove_file(paths.achievements_file());
 	}
 	if s.stage == Stage::Tour {
 		newgame_save_for_part(paths);

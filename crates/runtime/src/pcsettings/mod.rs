@@ -513,12 +513,6 @@ pub fn game_items() -> Vec<Item> {
 			false,
 		),
 		Item {
-			id: s("SaveFolder"),
-			label: s("Save Folder"),
-			tooltip: s("Where the game keeps its saves, from the next start."),
-			kind: ItemKind::Choice(saves::FOLDERS.iter().map(|f| s(f)).collect(), 0),
-		},
-		Item {
 			id: s("ImportSaves"),
 			label: s("Import PS5 Saves"),
 			tooltip: s(
@@ -885,10 +879,9 @@ pub fn state_report() {
 			prompts::MODE.load(Relaxed)
 		),
 		format!(
-			"SkipIntro {} / PadSpeaker {} / SaveFolder {} / ImportSaves {}",
+			"SkipIntro {} / PadSpeaker {} / ImportSaves {}",
 			v("SkipIntro"),
 			v("PadSpeaker"),
-			v("SaveFolder"),
 			v("ImportSaves")
 		),
 	];

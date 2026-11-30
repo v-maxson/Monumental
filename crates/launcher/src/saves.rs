@@ -34,13 +34,9 @@ fn h(v: usize) -> HWND {
 	v as HWND
 }
 
-/// The save folder in use (the one the game last recorded, else the port's own).
+/// The save folder.
 pub fn save_folder(app: &App) -> PathBuf {
-	std::fs::read_to_string(app.paths.save_folder_record())
-		.ok()
-		.map(|s| PathBuf::from(s.trim()))
-		.filter(|p| !p.as_os_str().is_empty())
-		.unwrap_or_else(|| app.paths.saves())
+	app.paths.saves()
 }
 
 fn backups_root(saves: &Path) -> PathBuf {

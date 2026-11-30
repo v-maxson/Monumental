@@ -52,8 +52,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub struct Config {
-	/// Where the port keeps its files (`dsconfig::paths`: the checkout's local-data, a
-	/// portable folder, or the player's AppData folders).
+	/// Where the port keeps its files (`dsconfig::paths`: the checkout's local-data, else the
+	/// `user` folder beside the programs).
 	pub paths: dsconfig::paths::Paths,
 	/// Why the game folder cannot be used (told to the player at start), if so.
 	pub game_problem: Option<String>,

@@ -97,19 +97,12 @@ const TITLE_ADDONS: [&str; 2] = ["DEMONSSOULSGIFT1", "DEMONSSOULSGIFT2"];
 const ADDON_READS: usize = 32;
 const ADDON_READ_BYTES: u64 = 1 << 20;
 
-/// Where the player's add-on packages are looked for: a folder named "Add-ons" in the settings
-/// folder (%APPDATA%\Regaliant, under AppData\Roaming), in the data folder (%LOCALAPPDATA%\
-/// Regaliant, under AppData\Local) and beside the program. (A player put the packages under Local
-/// as well as Roaming on 2026-11-24, unsure which the notes meant; a checkout's or a portable
-/// install's one folder holds the first two.)
+/// Where the player's add-on packages are looked for: a folder named "Add-ons" beside the
+/// programs or in their `user` folder (a checkout: its local-data).
 fn addon_dirs() -> Vec<std::path::PathBuf> {
 	let p = crate::paths();
 	let mut v: Vec<std::path::PathBuf> = Vec::new();
-	for d in [
-		p.user.join("Add-ons"),
-		p.cache.join("Add-ons"),
-		p.exe_dir.join("Add-ons"),
-	] {
+	for d in [p.user.join("Add-ons"), p.exe_dir.join("Add-ons")] {
 		if !v.contains(&d) {
 			v.push(d);
 		}

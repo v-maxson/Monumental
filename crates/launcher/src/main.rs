@@ -608,6 +608,32 @@ fn startup_status(app: &mut App) {
 	}
 }
 
+/// Regaliant keeps everything in the folder it runs from (`Paths::folder_problem`): a folder
+/// Windows protects, or one it cannot write to, is named in a warning with where to move it.
+/// Ends the launcher when nothing can be written there.
+fn check_folder() {
+	use dsconfig::paths::FolderProblem;
+	let paths = Paths::current();
+	let Some(problem) = paths.folder_problem() else {
+		return;
+	};
+	let why = match problem {
+		FolderProblem::NotWritable => "Windows does not let it write there",
+		FolderProblem::Protected => {
+			"that folder is protected by Windows, so saving there may fail when it is not run as administrator"
+		}
+	};
+	let text = format!(
+		"Regaliant keeps its settings, saves, logs and prepared shaders in the folder it runs from:\n{}\n\nbut {why}.\n\nMove the whole Regaliant folder into a folder of its own at the root of a drive, for example C:\\Demon's Souls, and start it from there.",
+		paths.exe_dir.display()
+	);
+	// SAFETY: FFI.
+	unsafe { ui::message(std::ptr::null_mut(), &text, TITLE, MB_ICONWARNING | MB_OK) };
+	if problem == FolderProblem::NotWritable {
+		std::process::exit(1);
+	}
+}
+
 fn main() {
 	let args: Vec<String> = std::env::args().collect();
 	let arg = |name: &str| {
@@ -627,6 +653,7 @@ fn main() {
 	}
 	unsafe {
 		SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+		check_folder();
 		let _ = windows::Win32::System::Com::CoInitializeEx(
 			None,
 			windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
