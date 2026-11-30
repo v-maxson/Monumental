@@ -1386,7 +1386,8 @@ impl Play {
 			.push(("the save (Continue to in game)".into(), save_load));
 		crate::bench::start();
 		self.step("the route");
-		// (From before the route began: its first level's load is marked right after its start.)
+		// (From before the route began: its first level's load is marked right after its
+		// start.)
 		let mut at = from;
 		let mut load: Option<(String, f64)> = None;
 		let mut open: Option<(String, u64)> = None;
