@@ -73,9 +73,7 @@ impl Ranges {
 		let end = a.saturating_add(n);
 		// `tune exact_big 0`: any big range sends every test to the lookup
 		// (the earlier behavior, for A/B).
-		if !self.big.is_empty() && !super::tune::exact_big() {
-			return true;
-		}
+
 		if self.big.iter().any(|&(s, e)| s < end && a < e) {
 			return true;
 		}
@@ -94,7 +92,7 @@ impl Ranges {
 		if n == 0 {
 			return;
 		}
-		let r2 = super::tune::r2();
+		let r2 = true;
 		if r2 && a >= self.last.0 && a.saturating_add(n) <= self.last.1 {
 			return;
 		}

@@ -646,7 +646,7 @@ impl Cache {
 				// completed, with its entries gone (~45% of inserts failed,
 				// profile 20261013-021047).
 				let cur = self.current.map(|c| c.0);
-				let keep = super::tune::pre_keep();
+				let keep = true;
 				let old = (0..self.chunks.len())
 					.filter(|&k| {
 						Some(k) != cur
@@ -688,16 +688,6 @@ fn take_unlocked(
 	except: Option<u32>,
 	who: usize,
 ) -> (Guard, Option<()>, u64) {
-	if !super::tune::marks_unlocked() {
-		// Under the lock: no take is ever in flight.
-		let mut g = lock();
-		let c = g.get_or_insert_with(Cache::default);
-		let first = out.len();
-		let r = crate::mem::take_written(base, size, out, who);
-		c.apply_marks(base, size, r, &out[first..], except, who != 2);
-		let upto = c.take_seq;
-		return (g, r, upto);
-	}
 	let token = lock()
 		.get_or_insert_with(Cache::default)
 		.begin_take(base, size);
@@ -837,11 +827,9 @@ pub fn insert(base: u64, size: u64, n: u64) -> Option<(Arc<Chunk>, u64, u64)> {
 	// A batch not submitted yet copies it: this one copies it for itself
 	// (replacing the entry wasted that copy and its space).
 	let pending = |c: &Cache| {
-		super::tune::pre_keep()
-			&& c.entries.get(&(base, size)).is_some_and(|e| {
-				e.seq == 0
-					&& e.made.elapsed() < std::time::Duration::from_millis(500)
-			})
+		c.entries.get(&(base, size)).is_some_and(|e| {
+			e.seq == 0 && e.made.elapsed() < std::time::Duration::from_millis(500)
+		})
 	};
 	{
 		let mut g = lock();

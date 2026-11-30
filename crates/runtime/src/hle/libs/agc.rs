@@ -178,7 +178,7 @@ pub fn instance_offset_slot(addr: u64) -> Option<u32> {
 	}
 	let g = SHADERS_GEN.load(std::sync::atomic::Ordering::Acquire);
 	let (lg, la, lv) = LAST.get();
-	if lg == g && la == addr && crate::gpu::tune::plan_fast() {
+	if lg == g && la == addr {
 		return lv;
 	}
 	let v = MEMO.with(|m| {

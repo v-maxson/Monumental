@@ -3020,7 +3020,7 @@ fn instance_name(cfg: &Config) -> Vec<u16> {
 }
 
 /// A shader preparation step seems to run (its progress file written in the last 2 minutes): its
-/// stop file written (true), as the launcher's Stop writes it.
+/// stop file written true, as the launcher's Stop writes it.
 fn ask_preparation_to_stop(cfg: &Config) -> bool {
 	let progress = cfg.paths.shaders().join("prepare-progress.txt");
 	let recent = std::fs::metadata(&progress)

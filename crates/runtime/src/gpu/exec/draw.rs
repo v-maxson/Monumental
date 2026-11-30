@@ -1382,7 +1382,7 @@ pub(crate) fn precompile_gfx_translations(
 		.chain(ps.iter().flat_map(|p| super::descriptor_bindings(&p.0.out)))
 		.map(|b| super::binding_count(b.kind))
 		.sum();
-	let push_mode = super::super::tune::push_desc() && bindings <= ctx().max_push;
+	let push_mode = bindings <= ctx().max_push;
 	let hkey = super::push_key(hash_gfx_key(&key), push_mode);
 	if gfx_known(hkey) {
 		return Some(false);
@@ -1590,9 +1590,7 @@ fn gfx_key_ahead(
 	if !any_color && !z_write && !s_write && !clear_z && !clear_s && !mem_writes {
 		return None;
 	}
-	if !any_color && depth.is_none() && !super::super::tune::attachless_draws() {
-		return None;
-	}
+
 	let key = GfxKey {
 		vs: vs.tr.key,
 		ps: ps.map(|p| p.tr.key).unwrap_or(0),
@@ -3089,8 +3087,7 @@ impl Exec {
 			return true;
 		}
 		let bytes = count as u64 * index.1 as u64;
-		let laps = (!self.compute_cp && super::super::tune::cp_classes())
-			.then(std::time::Instant::now);
+		let laps: Option<std::time::Instant> = None;
 		let ih = self.home_bind(index.0, bytes, false, HomeUse::Index);
 		super::super::cp::idraw_part(3, laps);
 		let Some(ih) = ih else { return false };
@@ -3157,9 +3154,7 @@ impl Exec {
 	/// with a barrier of its own drained the GPU twice in a row).
 	#[track_caller]
 	pub(super) fn end_rendering_before_barrier(&mut self) {
-		if !super::super::tune::merge_barriers() {
-			self.end_rendering();
-		} else if self.rendering.take().is_some() {
+		if self.rendering.take().is_some() {
 			unsafe { ctx().device.cmd_end_rendering(self.cmd()) };
 			self.ops[super::OP_PASS_ENDS] += 1;
 			MERGED_PASS_BARRIERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -3398,7 +3393,6 @@ impl Exec {
 		};
 		if !self.recording
 			|| sync_mode()
-			|| super::super::tune::race_checks()
 			|| TINY_ANY.load(Ordering::Relaxed)
 			|| !self.cpw_open.is_empty()
 		{
@@ -4219,9 +4213,7 @@ impl Exec {
 				}
 				let attachless =
 					colors.iter().all(Option::is_none) && depth.is_none();
-				if attachless && !super::super::tune::attachless_draws() {
-					return Err("draw with only memory writes (no attachments) not supported yet (skipped)".into());
-				}
+
 				let mut area = (u32::MAX, u32::MAX);
 				for t in colors.iter().flatten().chain(depth.iter()) {
 					area = (area.0.min(t.width), area.1.min(t.height));
@@ -4797,7 +4789,7 @@ impl Exec {
 					bounds.iter().any(|b| b.stencil_views.contains(&img)),
 				]
 			};
-			let exact = super::super::tune::feedback_exact();
+			let exact = true;
 			let mut samples_attachment = false;
 			let feedback = self.rendering.as_ref().is_some_and(|r| {
 				let color = r.colors.iter().flatten().any(|t| {
@@ -4909,13 +4901,8 @@ impl Exec {
 					super::super::uiscale::record(self.cmd(), job);
 				}
 				self.begin_rendering(colors, depth, area);
-			} else if super::super::tune::race_checks() && self.barrier_wanted {
-				super::UNORDERED[4]
-					.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 			}
-			if super::super::tune::race_checks() {
-				self.note_unordered(&bounds, &[vs.addr, ps_addr], true);
-			}
+
 			if super::unordered_diag() {
 				let ib = a.index.map(|(ad, sz)| (ad, a.count as u64 * sz as u64));
 				self.note_draw_reads(&bounds, ib);
@@ -5574,7 +5561,6 @@ impl Exec {
 					&& untimed
 					&& no_writes
 					&& self.recording
-					&& super::super::tune::draw_repeat()
 					&& !sync_mode() =>
 			{
 				Some(Repeat {

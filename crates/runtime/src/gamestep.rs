@@ -440,7 +440,7 @@ pub extern "sysv64" fn after_step(regs: *const u64, _arg: u32) {
 	);
 	let fixed = FIXED_FEED.load(Relaxed);
 	let fed = if fixed { TITLE_STEP as f64 } else { fed };
-	let feed = crate::gpu::tune::pace_step() && !forced && s.total_frames >= 8;
+	let feed = !forced && s.total_frames >= 8;
 	let (step, phys) = if feed {
 		// (Never zero: the title divides by its step. The self-play's speed, `SPEED_X100`.)
 		let speed = SPEED_X100.load(Relaxed).clamp(25, 400) as f64 / 100.0;
@@ -692,7 +692,7 @@ pub fn status() -> String {
 	}
 	format!(
 		"    game step (`tune pace_step` {}): {} frame steps, {} set by the port from the flips' times (mean of {} frames); {} found no new flip, {} skips; game time {:.1} s\n",
-		crate::gpu::tune::pace_step() as u8,
+		true as u8,
 		s.total_frames,
 		s.fed,
 		crate::gpu::tune::pace_smooth(),

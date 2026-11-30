@@ -102,7 +102,7 @@ enum Art {
 	KeyPair(String, String),
 	/// A mouse with a button lit (0 left, 1 right, 2 middle, 3 and 4 the side buttons).
 	Mouse(u8),
-	/// The wheel turned up (true) or down.
+	/// The wheel turned up true or down.
 	Wheel(bool),
 	/// The mouse moved (camera).
 	MouseMove,

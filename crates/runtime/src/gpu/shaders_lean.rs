@@ -672,9 +672,7 @@ fn prepare_with(
 	// Depth views for the images comparison instructions sample.
 	let mut cmp_images = 0u64;
 	let mut cmp_depth = 0u64;
-	if super::super::tune::cmp_emulate()
-		&& resources.iter().any(|r| matches!(r, Resolved::Image(_)))
-	{
+	if resources.iter().any(|r| matches!(r, Resolved::Image(_))) {
 		cmp_images = lp.cmp;
 		for (r, s) in resources.iter().zip(specs.iter_mut()) {
 			if let (Resolved::Image(_), ResSpec::Image { depth, .. }) = (r, s) {

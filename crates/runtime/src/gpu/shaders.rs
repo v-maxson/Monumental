@@ -167,7 +167,7 @@ pub fn lod_per_draw() -> bool {
 	matches!(super::tune::lod_stats(), 3 | 4)
 		&& match super::tune::lod_late() {
 			0 => false,
-			1 => super::tune::lod_skip(),
+			1 => true,
 			_ => true,
 		}
 }
@@ -506,7 +506,7 @@ impl<'a> Reader<'a> {
 
 	/// `ptr` of the chain numbered `id` in its plan (u32::MAX: unnumbered).
 	fn chain(&mut self, id: u32, p: &'a Ptr, user: &[u32]) -> Option<u64> {
-		if id == u32::MAX || !super::tune::chain_memo() {
+		if id == u32::MAX {
 			return self.ptr(p, user);
 		}
 		let i = id as usize;
@@ -527,17 +527,7 @@ impl<'a> Reader<'a> {
 	/// from here: run 20261012-202512).
 	fn readable(&mut self, addr: u64, n: u64) -> bool {
 		let end = addr.saturating_add(n);
-		if !super::tune::span_cache() {
-			// The earlier behavior: the last read's mapping, two lookups.
-			if addr >= self.spans[0].0 && end <= self.spans[0].1 {
-				return true;
-			}
-			if !super::cp::guest_readable(addr, n) {
-				return false;
-			}
-			self.spans[0] = crate::mem::readable_span(addr).unwrap_or((addr, end));
-			return true;
-		}
+
 		if self.spans.iter().any(|&(s, e)| addr >= s && end <= e) {
 			return true;
 		}
@@ -730,9 +720,6 @@ mod pool {
 		($take:ident, $put:ident, $field:ident, $t:ty) => {
 			/// An empty vector with room for `cap` (from the pool if one is left).
 			pub fn $take(cap: usize) -> Vec<$t> {
-				if !crate::gpu::tune::prep_pool() {
-					return Vec::with_capacity(cap);
-				}
 				let v = POOL
 					.try_with(|p| {
 						p.try_borrow_mut()
@@ -752,10 +739,7 @@ mod pool {
 
 			/// Gives `v` back (emptied) for a later preparation.
 			pub fn $put(mut v: Vec<$t>) {
-				if v.capacity() == 0
-					|| v.capacity() > CAP_MAX
-					|| !crate::gpu::tune::prep_pool()
-				{
+				if v.capacity() == 0 || v.capacity() > CAP_MAX {
 					return;
 				}
 				v.clear();
@@ -1557,7 +1541,7 @@ fn prepare_stage(
 	tmpl: u64,
 	tkey: u64,
 ) -> Result<Prepared, String> {
-	if tkey == 0 || !super::tune::lean() || repeat_stats_on() {
+	if tkey == 0 || repeat_stats_on() {
 		let t0 = unsafe { core::arch::x86_64::_rdtsc() };
 		let r = prepare(addr, insts, code_hash, user, spec, tmpl);
 		lean::time(1, unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0));
@@ -1610,7 +1594,7 @@ fn prepare_stage(
 
 /// Whether a template hit tries the lean lane first (`tune lean`, not in its check mode).
 fn lean_now() -> bool {
-	super::tune::lean() && !lean::check_on() && !repeat_stats_on()
+	!lean::check_on() && !repeat_stats_on()
 }
 
 /// A template's content key for the lean lane: its specialization without resources and
@@ -2242,8 +2226,7 @@ pub fn prep_parts_line() -> String {
 }
 
 pub fn prepare_compute<R: RegRead + ?Sized>(cp: &R, wave64: bool) -> Result<Prepared, String> {
-	if super::tune::r2()
-		&& matches!(super::tune::gpu_chains(), 0 | 3)
+	if matches!(super::tune::gpu_chains(), 0 | 3)
 		&& !PROBE_ON.load(std::sync::atomic::Ordering::Relaxed)
 		&& FORCE_BATCHED.with(|f| f.get()) == 0
 	{
@@ -2646,9 +2629,9 @@ fn cs_spec(addr: u64, rsrc2: u32, local: [u32; 3], wave64: bool, code_hash: u64)
 		force_dispatcher: super::tune::block_chain() == 0,
 		dispatcher_for_loops: super::tune::block_chain() == 2,
 		dom_nest: super::tune::block_chain() == 3,
-		reg_vars: super::tune::reg_vars(),
+		reg_vars: true,
 		lane_guards: true,
-		mip_views: super::tune::mip_views(),
+		mip_views: true,
 		lod_stats: matches!(super::tune::lod_stats(), 3 | 4),
 		lod_lean: super::tune::lod_stats() == 4,
 		early_tests: false,
@@ -2661,12 +2644,11 @@ fn cs_spec(addr: u64, rsrc2: u32, local: [u32; 3], wave64: bool, code_hash: u64)
 		known_active: true,
 		hw_bounds: super::tune::hw_bounds_on(),
 		base_instance_sgpr: None,
-		sgpr_pc: super::tune::sgpr_pc()
-			.then_some(translate::sgpr_pc_offset(Stage::Compute)),
+		sgpr_pc: false.then_some(translate::sgpr_pc_offset(Stage::Compute)),
 		addresses: super::tune::batch_cs() && batchable(addr),
 		batched: super::tune::batch_cs() && batchable(addr),
 		write_marks: marks_wanted(),
-		marks_untouched: !super::tune::mark_touch(),
+		marks_untouched: false,
 		touch_test: touch_test_wanted(),
 		mark_twice: marks_wanted() && super::tune::tr_ballast() & 1 != 0,
 		touch_twice: marks_wanted() && super::tune::tr_ballast() & 4 != 0,
@@ -3062,14 +3044,14 @@ fn early_ok(ctx: &dyn Fn(u32) -> u32) -> bool {
 		&& ctx(DB_STENCIL_CONTROL) & 0xFF_FFFF != 0;
 	let exports = dsc & (0x7 | 0x3 << 7) != 0;
 	let may_kill = dsc & (1 << 6) != 0 || ctx(DB_ALPHA_TO_MASK) & 1 != 0;
-	super::tune::early_auto() && !exports && (!may_kill || !(z_write || s_write))
+	!exports && (!may_kill || !(z_write || s_write))
 }
 
 /// Translations mark the dwords their stores write for front end 2's
 /// write-back (and the mirror's); `tune write_marks 0` (timing only):
 /// unmarked, so GPU writes never reach guest memory.
 fn marks_wanted() -> bool {
-	(super::resident::mirror_wanted() || super::fe2::wanted()) && super::tune::write_marks()
+	super::resident::mirror_wanted() || super::fe2::wanted()
 }
 // (`tune mark_touch 0`, timing only: `Spec::marks_untouched`.)
 
@@ -3106,8 +3088,7 @@ fn mrtz_census() -> bool {
 }
 
 pub fn prepare_ps<R: RegRead + ?Sized>(cp: &R) -> Result<Prepared, String> {
-	if super::tune::r2()
-		&& !PROBE_ON.load(std::sync::atomic::Ordering::Relaxed)
+	if !PROBE_ON.load(std::sync::atomic::Ordering::Relaxed)
 		&& !super::exec::profiling_on()
 		&& !mrtz_census()
 		&& GPU_DRAW_MASKS.with(|c| c.get()).is_none()
@@ -3478,9 +3459,9 @@ fn ps_spec(addr: u64, rsrc2: u32, ctx: &dyn Fn(u32) -> u32) -> Spec {
 		force_dispatcher: super::tune::block_chain() == 0,
 		dispatcher_for_loops: super::tune::block_chain() == 2,
 		dom_nest: super::tune::block_chain() == 3,
-		reg_vars: super::tune::reg_vars(),
+		reg_vars: true,
 		lane_guards: true,
-		mip_views: super::tune::mip_views(),
+		mip_views: true,
 		lod_stats: matches!(super::tune::lod_stats(), 3 | 4),
 		lod_lean: super::tune::lod_stats() == 4,
 		early_tests: ctx(DB_SHADER_CONTROL) & (1 << 12) != 0,
@@ -3493,12 +3474,11 @@ fn ps_spec(addr: u64, rsrc2: u32, ctx: &dyn Fn(u32) -> u32) -> Spec {
 		known_active: true,
 		hw_bounds: super::tune::hw_bounds_on(),
 		base_instance_sgpr: None,
-		sgpr_pc: super::tune::sgpr_pc()
-			.then_some(translate::sgpr_pc_offset(Stage::Fragment)),
+		sgpr_pc: false.then_some(translate::sgpr_pc_offset(Stage::Fragment)),
 		addresses: batched,
 		batched,
 		write_marks: marks_wanted(),
-		marks_untouched: !super::tune::mark_touch(),
+		marks_untouched: false,
 		touch_test: touch_test_wanted(),
 		mark_twice: marks_wanted() && super::tune::tr_ballast() & 1 != 0,
 		touch_twice: marks_wanted() && super::tune::tr_ballast() & 4 != 0,
@@ -3717,7 +3697,7 @@ const VGT_SHADER_STAGES_EN: u32 = 0x28B54;
 
 /// Resolves and translates the NGG (vertex) shader bound on `cp`.
 pub fn prepare_ngg<R: RegRead + ?Sized>(cp: &R) -> Result<Prepared, String> {
-	if super::tune::r2() && GPU_DRAW_MASKS.with(|c| c.get()).is_none() {
+	if GPU_DRAW_MASKS.with(|c| c.get()).is_none() {
 		let addr = ngg_addr_of(cp);
 		if super::capture::vs_dump_for(addr).is_none() {
 			return prepare_ngg_r2(cp);
@@ -3971,9 +3951,9 @@ fn ngg_spec(addr: u64, rsrc2: u32, stages: u32, insts: &[rdna::Inst]) -> Spec {
 		force_dispatcher: super::tune::block_chain() == 0,
 		dispatcher_for_loops: super::tune::block_chain() == 2,
 		dom_nest: super::tune::block_chain() == 3,
-		reg_vars: super::tune::reg_vars(),
+		reg_vars: true,
 		lane_guards: true,
-		mip_views: super::tune::mip_views(),
+		mip_views: true,
 		lod_stats: matches!(super::tune::lod_stats(), 3 | 4),
 		lod_lean: super::tune::lod_stats() == 4,
 		early_tests: false,
@@ -3986,11 +3966,11 @@ fn ngg_spec(addr: u64, rsrc2: u32, stages: u32, insts: &[rdna::Inst]) -> Spec {
 		known_active: true,
 		hw_bounds: super::tune::hw_bounds_on(),
 		base_instance_sgpr: BASE_INSTANCE.with(|c| c.get()).map(|k| 8 + k),
-		sgpr_pc: super::tune::sgpr_pc().then_some(translate::sgpr_pc_offset(Stage::Vertex)),
+		sgpr_pc: false.then_some(translate::sgpr_pc_offset(Stage::Vertex)),
 		addresses: batched_draw_now(),
 		batched: batched_draw_now(),
 		write_marks: marks_wanted(),
-		marks_untouched: !super::tune::mark_touch(),
+		marks_untouched: false,
 		touch_test: touch_test_wanted(),
 		mark_twice: marks_wanted() && super::tune::tr_ballast() & 1 != 0,
 		touch_twice: marks_wanted() && super::tune::tr_ballast() & 4 != 0,
@@ -4963,11 +4943,7 @@ pub(crate) fn guess_compute_spec(
 	let fmt = format_resources(insts, plan);
 	let user_sgprs = ((rsrc2 >> 1) & 0x1F).min(16) as u16;
 	let plan_key = code_hash ^ (user_sgprs as u64) << 48;
-	let cmp = if super::tune::cmp_emulate() {
-		compare_images(plan_key, insts, plan)
-	} else {
-		0
-	};
+	let cmp = compare_images(plan_key, insts, plan);
 	let resources = plan
 		.resources
 		.iter()
@@ -5012,7 +4988,6 @@ pub(crate) fn guess_compute_spec(
 				// comparison emulation, else only the compared ones.
 				let depth = match res.kind {
 					ResKind::ImageTable => false,
-					_ if !super::tune::cmp_emulate() => true,
 					_ => r < 64 && cmp & (1 << r) != 0,
 				};
 				ResSpec::Image {
@@ -5416,9 +5391,9 @@ pub(crate) fn vertex_spec(
 		force_dispatcher: super::tune::block_chain() == 0,
 		dispatcher_for_loops: super::tune::block_chain() == 2,
 		dom_nest: super::tune::block_chain() == 3,
-		reg_vars: super::tune::reg_vars(),
+		reg_vars: true,
 		lane_guards: true,
-		mip_views: super::tune::mip_views(),
+		mip_views: true,
 		lod_stats: matches!(super::tune::lod_stats(), 3 | 4),
 		lod_lean: super::tune::lod_stats() == 4,
 		early_tests: false,
@@ -5431,11 +5406,11 @@ pub(crate) fn vertex_spec(
 		known_active: true,
 		hw_bounds: super::tune::hw_bounds_on(),
 		base_instance_sgpr,
-		sgpr_pc: super::tune::sgpr_pc().then_some(translate::sgpr_pc_offset(Stage::Vertex)),
+		sgpr_pc: false.then_some(translate::sgpr_pc_offset(Stage::Vertex)),
 		addresses: false,
 		batched: false,
 		write_marks: marks_wanted(),
-		marks_untouched: !super::tune::mark_touch(),
+		marks_untouched: false,
 		touch_test: touch_test_wanted(),
 		mark_twice: marks_wanted() && super::tune::tr_ballast() & 1 != 0,
 		touch_twice: marks_wanted() && super::tune::tr_ballast() & 4 != 0,
@@ -5493,9 +5468,9 @@ pub(crate) fn pixel_spec(
 		force_dispatcher: super::tune::block_chain() == 0,
 		dispatcher_for_loops: super::tune::block_chain() == 2,
 		dom_nest: super::tune::block_chain() == 3,
-		reg_vars: super::tune::reg_vars(),
+		reg_vars: true,
 		lane_guards: true,
-		mip_views: super::tune::mip_views(),
+		mip_views: true,
 		lod_stats: lod,
 		lod_lean: lod && super::tune::lod_stats() == 4,
 		early_tests,
@@ -5508,12 +5483,11 @@ pub(crate) fn pixel_spec(
 		known_active: true,
 		hw_bounds: super::tune::hw_bounds_on(),
 		base_instance_sgpr: None,
-		sgpr_pc: super::tune::sgpr_pc()
-			.then_some(translate::sgpr_pc_offset(Stage::Fragment)),
+		sgpr_pc: false.then_some(translate::sgpr_pc_offset(Stage::Fragment)),
 		addresses: false,
 		batched: false,
 		write_marks: marks_wanted(),
-		marks_untouched: !super::tune::mark_touch(),
+		marks_untouched: false,
 		touch_test: touch_test_wanted(),
 		mark_twice: marks_wanted() && super::tune::tr_ballast() & 1 != 0,
 		touch_twice: marks_wanted() && super::tune::tr_ballast() & 4 != 0,
@@ -5581,9 +5555,9 @@ pub(crate) fn compute_spec(
 		force_dispatcher: super::tune::block_chain() == 0,
 		dispatcher_for_loops: super::tune::block_chain() == 2,
 		dom_nest: super::tune::block_chain() == 3,
-		reg_vars: super::tune::reg_vars(),
+		reg_vars: true,
 		lane_guards: true,
-		mip_views: super::tune::mip_views(),
+		mip_views: true,
 		lod_stats: matches!(super::tune::lod_stats(), 3 | 4),
 		lod_lean: super::tune::lod_stats() == 4,
 		early_tests: false,
@@ -5596,12 +5570,11 @@ pub(crate) fn compute_spec(
 		known_active: true,
 		hw_bounds: super::tune::hw_bounds_on(),
 		base_instance_sgpr: None,
-		sgpr_pc: super::tune::sgpr_pc()
-			.then_some(translate::sgpr_pc_offset(Stage::Compute)),
+		sgpr_pc: false.then_some(translate::sgpr_pc_offset(Stage::Compute)),
 		addresses: super::tune::batch_cs() && batched,
 		batched: super::tune::batch_cs() && batched,
 		write_marks: marks_wanted(),
-		marks_untouched: !super::tune::mark_touch(),
+		marks_untouched: false,
 		touch_test: touch_test_wanted(),
 		mark_twice: marks_wanted() && super::tune::tr_ballast() & 1 != 0,
 		touch_twice: marks_wanted() && super::tune::tr_ballast() & 4 != 0,
@@ -5734,7 +5707,7 @@ fn prepare(
 	// loads read by the CPU).
 	let plan_key = code_hash ^ (spec.user_sgprs as u64) << 48 ^ (spec.user_base as u64) << 56;
 	// R2: this plan's per-thread record (`PlanRec`), put back on return.
-	let mut rec = PlanRecGuard::take(super::tune::r2(), plan_key);
+	let mut rec = PlanRecGuard::take(true, plan_key);
 	let cached = rec
 		.get()
 		.and_then(|r| r.plan.clone())
@@ -6057,7 +6030,7 @@ fn prepare(
 	// (the others' translation does not depend on it).
 	let mut cmp_images = 0u64;
 	let mut cmp_depth = 0u64;
-	if super::tune::cmp_emulate() && resources.iter().any(|r| matches!(r, Resolved::Image(_))) {
+	if resources.iter().any(|r| matches!(r, Resolved::Image(_))) {
 		cmp_images = match rec.get_mut() {
 			Some(r) => *r
 				.cmp

@@ -4632,7 +4632,7 @@ fn arm_part(x: u64, y: u64, frame: u64) {
 	// the threads' queries met in the kernel's address-space lock and every
 	// write-watch take slowed with them (~3.6 -> ~7.8 us). Not arming is
 	// always safe (the page is taken again); what passes is checked again.
-	if super::tune::r2() {
+	{
 		// (A page front end 4 holds is no-access: not plain read-write.)
 		if host_writing(x, y) || c4_any_held(x, y) {
 			not_armed(R_RW, (y - x) / PAGE);

@@ -1454,7 +1454,7 @@ pub fn present(src: Source) -> bool {
 		} else {
 			vk::ImageLayout::TRANSFER_SRC_OPTIMAL
 		};
-		let fitted = crate::gpu::tune::present_fit();
+		let fitted = true;
 		let (rx, ry, rw, rh) = if fitted {
 			fit(sw, sh, p.extent.width, p.extent.height)
 		} else {

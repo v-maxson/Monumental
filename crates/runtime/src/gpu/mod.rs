@@ -123,18 +123,6 @@ pub mod tune {
 		v
 	}
 
-	/// Label promises (`Cp::wait`).
-	#[inline]
-	pub fn promises() -> bool {
-		true
-	}
-
-	/// Dispatches ordered by the title's synchronization only.
-	#[inline]
-	pub fn lazy_barriers() -> bool {
-		true
-	}
-
 	/// Written buffers below this size skip VRAM shadows (unless atomic).
 	#[inline]
 	pub fn shadow_min() -> u64 {
@@ -164,13 +152,6 @@ pub mod tune {
 		4 << 20
 	}
 
-	/// VRAM shadows stay resident for the rest of their batch (merged back
-	/// once) instead of being merged after each dispatch.
-	#[inline]
-	pub fn shadow_keep() -> bool {
-		true
-	}
-
 	/// Structured control flow instead of the translator's dispatcher: 3 (the
 	/// default since 2026-11-12 night) for every shader with each block
 	/// nested in its dominator's region and joins unguarded
@@ -196,24 +177,6 @@ pub mod tune {
 		8 << 20
 	}
 
-	/// Diagnosis only (1; breaks rendering): written buffer bindings too large
-	/// for a VRAM shadow store into a video-memory scratch buffer and their
-	/// results are lost. Measures what GPU stores to imported host memory
-	/// cost (the per-item culls' index output).
-	#[inline]
-	pub fn scratch_writes() -> bool {
-		false
-	}
-
-	/// Diagnosis only (2; breaks rendering): every written buffer binding
-	/// stores into the scratch buffer, none shadowed, merged or written in
-	/// guest memory: the upper bound of keeping GPU-written data in video
-	/// memory (residency design stage 3), its readers left as they are.
-	#[inline]
-	pub fn scratch_all() -> bool {
-		false
-	}
-
 	/// Which textures a draw or dispatch waits for GPU writes to (their guest
 	/// memory): 1 those a coarse bound finds written, then only the ones read
 	/// from guest memory now, with their exact span (`Exec::sync_textures`);
@@ -221,20 +184,6 @@ pub mod tune {
 	#[inline]
 	pub fn tex_waits() -> u64 {
 		1
-	}
-
-	/// Indirect dispatches whose arguments GPU work still writes read them on
-	/// the GPU (else the command processor waits for that work first).
-	#[inline]
-	pub fn gpu_indirect() -> bool {
-		true
-	}
-
-	/// A label wait submits the recorded work only when it has to poll (a wait
-	/// that passes at once does not end the batch).
-	#[inline]
-	pub fn lazy_wait_submit() -> bool {
-		true
 	}
 
 	/// Batch slots a queue cycles through (`exec::MAX_SLOTS` at most): it
@@ -255,14 +204,6 @@ pub mod tune {
 		3
 	}
 
-	/// Depth-comparison sampling of color images is emulated in the
-	/// translation (Vulkan compares only on depth formats); 0 compares in
-	/// hardware everywhere (undefined on color formats; A/B).
-	#[inline]
-	pub fn cmp_emulate() -> bool {
-		true
-	}
-
 	/// Index buffers that GPU work wrote through a binding too large for a
 	/// VRAM shadow get a home in video memory that later GPU uses of the
 	/// range bind (`gpu::homes`): 3.29 against 2.26 flips/s in the
@@ -271,30 +212,6 @@ pub mod tune {
 	#[inline]
 	pub fn homes() -> bool {
 		get(Id::homes) != 0
-	}
-
-	/// Translations keep each register in its own variable (1) or the
-	/// register files in arrays (0, the earlier form): see
-	/// `rdna::translate::Spec::reg_vars`. Switching translates programs anew.
-	#[inline]
-	pub fn reg_vars() -> bool {
-		true
-	}
-
-	/// The per-thread caches of readable guest ranges (`mem::readable_span`)
-	/// keep the runs a mapping change did not touch; 0 empties them at every
-	/// change (the earlier behavior, for A/B).
-	#[inline]
-	pub fn map_ranges() -> bool {
-		true
-	}
-
-	/// Read-only buffer bindings of dispatches copied into video memory at
-	/// the batch's start like those of draws (`Exec::pre_copy`); 0: compute
-	/// shaders read them from guest memory in place.
-	#[inline]
-	pub fn pre_cs() -> bool {
-		true
 	}
 
 	/// Worker command processors that record chunks of long
@@ -310,25 +227,6 @@ pub mod tune {
 	#[inline]
 	pub fn pre_share() -> bool {
 		get(Id::pre_share) != 0
-	}
-
-	/// Draws check pending fast clears and overwrites of their images in a
-	/// published set (no image-cache lock); 0: under the lock (A/B).
-	#[inline]
-	pub fn pending_set() -> bool {
-		true
-	}
-
-	/// Uploaded textures checked for CPU writes by a background thread
-	/// (`images::scrubbing`): 2 by their write-watch marks (exact; the pages
-	/// go to the write tracker, and re-uploads leave out parts whose bytes
-	/// are unchanged: the title rewrites texture memory with the same data),
-	/// 1 by sampled hashes (the thread's CPU 5.7-6.4 against 2.3-2.5 ms per
-	/// frame, CPU per command +0.4 to +4.4%, run 20261013-083150); 0: by the
-	/// first draw binding each per frame (sampled).
-	#[inline]
-	pub fn tex_scrub() -> bool {
-		true
 	}
 
 	/// `tex_scrub`'s mode.
@@ -350,115 +248,10 @@ pub mod tune {
 		4096
 	}
 
-	/// Batches are submitted to Vulkan by a thread of their own
-	/// (`exec::push_batch`) instead of by the command processors.
-	#[inline]
-	pub fn submit_thread() -> bool {
-		true
-	}
-
-	/// Pipelines created from now on take their descriptors pushed into the
-	/// command buffer (VK_KHR_push_descriptor) when their set layout fits
-	/// maxPushDescriptors, instead of a descriptor set allocated, written
-	/// and bound per command; pipelines are cached per setting (an in-run
-	/// A/B compiles both).
-	#[inline]
-	pub fn push_desc() -> bool {
-		true
-	}
-
-	/// Command-processor waits for GPU work still to be traced (`tune
-	/// trace_sync <n>`: the next n are logged with the read that collided,
-	/// its writer and the shader).
-	#[inline]
-	pub fn get_trace_sync() -> bool {
-		false
-	}
-
 	/// Takes one of the waits still to be traced.
 	#[inline]
 	pub fn take_trace_sync() -> bool {
 		false && count_down("trace_sync")
-	}
-
-	/// Register-state snapshots of parallel chunks (and replays) hold only
-	/// the registers written so far (`cp::HIGH`); 0 copies whole register
-	/// files (100 KiB each), for A/B.
-	#[inline]
-	pub fn lean_regs() -> bool {
-		true
-	}
-
-	/// The shader-input reader keeps the mappings of its last four reads and
-	/// looks a miss up once; 0: the last read's mapping, two lookups per miss
-	/// (the earlier behavior, for A/B).
-	#[inline]
-	pub fn span_cache() -> bool {
-		true
-	}
-
-	/// Dispatches of the title's fill kernel over a whole range are buffer
-	/// fills of guest memory in place (`verify::full_fill`), without the
-	/// kernel and its VRAM shadow; 0: the kernel runs (for A/B).
-	#[inline]
-	pub fn fill_dma() -> bool {
-		true
-	}
-
-	/// Per-command steps without needless work: the main command processor
-	/// spins on a flag for its workers, and a compute pipeline already bound
-	/// in the command buffer is not bound again; 0: as before (for A/B).
-	#[inline]
-	pub fn lean_cmd() -> bool {
-		true
-	}
-
-	/// Range unions keep ranges over 64 pages exactly beside their page
-	/// filter (`ranges::Ranges`); 0: any such range switches the filter off
-	/// (the earlier behavior, for A/B).
-	#[inline]
-	pub fn exact_big() -> bool {
-		true
-	}
-
-	/// A dispatch writing the same ranges as its executor's previous command
-	/// skips the global write notes (image cache, write tracker, copy cache)
-	/// while their generations are unchanged (`Exec::last_notes`); 0: every
-	/// dispatch notes them (for A/B).
-	#[inline]
-	pub fn lean_notes() -> bool {
-		true
-	}
-
-	/// The shared batch-start copies evict the oldest chunk no batch binds
-	/// (not the oldest, often bound by every frame's batches), and a range
-	/// another batch's unsubmitted prologue copies is copied privately
-	/// instead of replacing that entry; 0: as before (for A/B).
-	#[inline]
-	pub fn pre_keep() -> bool {
-		true
-	}
-
-	/// The command processors' read checks skip reads in 64 KiB pages found
-	/// clean (no pending or in-flight write, no stale home part) since the
-	/// write generations last changed (`Exec::clean_pages`); 0: every read is
-	/// checked (for A/B).
-	#[inline]
-	pub fn clean_pages() -> bool {
-		true
-	}
-
-	/// Texture re-uploads upload only the (mip, layer)s that the written
-	/// ranges (mappings, file reads) or the CPU's writes since the last
-	/// upload (write-watch marks, taken through the copy cache) overlap: the
-	/// title streams texture arrays a layer at a time (1024x1024x64 BC7,
-	/// 1024x1024x256), and every layer it mapped re-uploaded the whole array.
-	/// Upload time -32% and the level load to the gate 18.2 -> 13.5 s (runs
-	/// 20261013-073959 / -073718); DS_UPLOAD_CHECK=1 found no changed part
-	/// left out (run -072814). 0: whole re-uploads (for A/B).
-	#[inline]
-	pub fn upload_parts() -> bool {
-		true
 	}
 
 	/// Host priority of the GPU front end's threads (`prio`): 0 normal,
@@ -492,14 +285,6 @@ pub mod tune {
 		}
 	}
 
-	/// A command with the same pipeline layout as the previous push and no
-	/// pipeline bound since pushes only the descriptors that changed
-	/// (`exec::bind_descriptors`).
-	#[inline]
-	pub fn push_partial() -> bool {
-		true
-	}
-
 	/// The listed compute programs are translated per lane
 	/// (`shaders::PER_LANE_PROGRAMS`, `Spec::per_lane`): 1 all, 2 those
 	/// without subgroup-decided EXEC branches (`Spec::lane_votes`), 0 none;
@@ -507,21 +292,6 @@ pub mod tune {
 	#[inline]
 	pub fn per_lane() -> u64 {
 		1
-	}
-
-	/// Batch-start copies of ranges no submitted batch writes run on the
-	/// copy queue when there is one (`DS_COPY_QUEUE=0` at boot: none; 0
-	/// here: all in the prologues on the main queue).
-	#[inline]
-	pub fn copy_queue() -> bool {
-		true
-	}
-
-	/// Diagnosis (timing only, wrong results): stage preparations do not
-	/// wait for GPU work writing what they read (they use memory as it is).
-	#[inline]
-	pub fn skip_read_waits() -> bool {
-		false
 	}
 
 	/// Chunks per recorder a parallel run is split into (`gpu::par`): the
@@ -554,79 +324,6 @@ pub mod tune {
 		0
 	}
 
-	/// An indirect dispatch whose arguments the GPU reads waits behind a full
-	/// barrier only when its batch wrote them since its last one (0: always).
-	#[inline]
-	pub fn exact_indirect() -> bool {
-		true
-	}
-
-	/// A render pass ended right before a full barrier takes none of its own
-	/// (0: one each).
-	#[inline]
-	pub fn merge_barriers() -> bool {
-		true
-	}
-
-	/// A draw that samples an attachment of the current rendering instance
-	/// ends it only when the instance writes that attachment (or the draw
-	/// does, or stores to it); 0: whenever it samples one.
-	#[inline]
-	pub fn feedback_exact() -> bool {
-		true
-	}
-
-	/// The graphics command processor's time by packet class, waits apart
-	/// (profile report line; costs two clock reads per packet).
-	#[inline]
-	pub fn cp_classes() -> bool {
-		false
-	}
-
-	/// Diagnosis: read-only data the shaders read on the GPU (4 KiB or less
-	/// per binding) is compared, once its batch completed, with what guest
-	/// memory held when the command was recorded (`exec::check_races`).
-	#[inline]
-	pub fn race_checks() -> bool {
-		false
-	}
-
-	/// The largest range the race checks follow: `tune race_checks 1` 4 KiB
-	/// (words kept), a larger value that many bytes (ranges over 4 KiB are
-	/// compared by hash).
-	#[inline]
-	pub fn race_max() -> u64 {
-		match 0 {
-			0 => 0,
-			1 => 4096,
-			v => v,
-		}
-	}
-
-	/// Data-only loads read on the GPU (`Spec::gpu_loads`) of data no GPU work
-	/// still writes are bound to a snapshot taken when the command is
-	/// recorded (0: guest memory as the batch executes).
-	#[inline]
-	pub fn data_snapshots() -> bool {
-		true
-	}
-
-	/// The per-view copy kernel's result forwarded to the graphics queue's
-	/// later reads of its destination instead of waiting for the copy
-	/// (`gpu::forward`).
-	#[inline]
-	pub fn forward_copies() -> bool {
-		true
-	}
-
-	/// Dispatches of the listed compute shaders (`exec::sync_cs`; by default
-	/// two load-time kernels) are completed right after they are recorded
-	/// (0: not; switchable while running).
-	#[inline]
-	pub fn sync_cs() -> bool {
-		false
-	}
-
 	/// The fewest commands a run is split into parallel chunks at (chunks
 	/// at least a third of it, at least 16 commands); 0: automatic
 	/// (`par::min_run`).
@@ -635,25 +332,10 @@ pub mod tune {
 		0
 	}
 
-	/// A GPU-side label write recorded while another queue blocks on that
-	/// label submits its batch at the next packet (0: when another queue
-	/// asks before the write is recorded, or after `label_latency`).
-	#[inline]
-	pub fn label_early() -> bool {
-		true
-	}
-
 	/// `par_min` for the compute queues' runs.
 	#[inline]
 	pub fn par_min_compute() -> u64 {
 		get(Id::par_min_compute)
-	}
-
-	/// Stage preparations resolve each of their plan's distinct pointer
-	/// chains once (`Plan::chain_ids`; 0: looked up by hash per use).
-	#[inline]
-	pub fn chain_memo() -> bool {
-		true
 	}
 
 	/// A command processor's polling wait (labels, REWIND) yields its
@@ -662,14 +344,6 @@ pub mod tune {
 	#[inline]
 	pub fn wait_yields() -> u64 {
 		800
-	}
-
-	/// Short sleeps (polling waits, the title's usleep and nanosleep) on a
-	/// waitable timer each thread keeps (`thread::short_sleep`; 0: std's
-	/// sleep, which makes and closes a timer per call).
-	#[inline]
-	pub fn timer_sleep() -> bool {
-		true
 	}
 
 	/// The compute queue (its id, e.g. 0x50) whose command processor's time
@@ -714,24 +388,6 @@ pub mod tune {
 		0
 	}
 
-	/// GPU-owned images whose memory the fill kernel zeroes (recognized
-	/// when recorded, `verify::full_fill`) are cleared right after the fill
-	/// in its batch (`Images::zero_filled`), instead of their next user
-	/// waiting for the GPU and scanning their bytes.
-	#[inline]
-	pub fn zero_fill_clears() -> bool {
-		true
-	}
-
-	/// A GPU queue's FLIP packet is queued at once and shown after the GPU
-	/// work before it (a deferred effect: `videoout::reserve_flip`,
-	/// `commit_flip`) instead of the command processor waiting for that work
-	/// (~0.7 ms per flip on the graphics command processor).
-	#[inline]
-	pub fn flip_async() -> bool {
-		true
-	}
-
 	/// A command processor blocked on a label wait prepares the stages of
 	/// the commands after it meanwhile (`Cp::scan_through`,
 	/// `ahead::prepare_here`; compute queue 0x50 waits ~40 ms per frame on
@@ -748,14 +404,6 @@ pub mod tune {
 		}
 	}
 
-	/// The batch-start copy cache takes write-watch marks without holding
-	/// its lock during the query (`precache::take_unlocked`; 0: under the
-	/// lock, as before 2026-10-15).
-	#[inline]
-	pub fn marks_unlocked() -> bool {
-		true
-	}
-
 	/// Bit 0: writing dispatches skip the image cache's lock when no page
 	/// they write holds a GPU-owned image or fast-clear metadata
 	/// (`images::may_note`); bit 1: the write logs' lookups share their lock
@@ -768,23 +416,6 @@ pub mod tune {
 	#[inline]
 	pub fn shared_log_reads() -> bool {
 		3 & 2 != 0
-	}
-
-	/// Stage preparations take their vectors from a per-thread pool that
-	/// finished preparations refill (`shaders::pool`; 0: allocate each).
-	#[inline]
-	pub fn prep_pool() -> bool {
-		true
-	}
-
-	/// Write-mark takes query first without resetting (one page at most):
-	/// a range found clean needs no resetting query (a query that resets
-	/// nothing costs 0.4-0.8 us, the game's takes average 3.8 us; resets
-	/// interrupt the process's other threads with TLB shootdowns). Live A/B
-	/// 2026-10-15 night: +1.5% flips/s, -1% CPU per command; default 1.
-	#[inline]
-	pub fn ww_probe() -> bool {
-		true
 	}
 
 	/// The graphics command processor keeps its batch open at the end of a
@@ -825,71 +456,6 @@ pub mod tune {
 	#[inline]
 	pub fn split_every() -> u64 {
 		0
-	}
-
-	/// Diagnostics: the parallel-run planner also computes each chunk's
-	/// start state a register at a time (`Cp::apply_state` for every packet)
-	/// and logs where it differs from the one-copy register ranges
-	/// (`put_regs`).
-	#[inline]
-	pub fn plan_check() -> bool {
-		false
-	}
-
-	/// Every video-memory home made from now on is write-watched like the
-	/// indirect-argument homes: once per synchronization epoch the pages the
-	/// CPU wrote are compared word by word with what the home last took in,
-	/// and the words guest code changed are copied in before its next GPU
-	/// use (logged). Without it (0; the default until 2026-10-17) a home
-	/// sees only the CPU-side writes we make (CP writes, file reads): guest
-	/// code writing into its range is not seen and GPU work keeps reading
-	/// the home's older copy (level loads writing the new area's meshes into
-	/// a homed buffer: the load-time fault class, misplaced and stretched
-	/// meshes; -1.8% at the gate).
-	#[inline]
-	pub fn homes_watch() -> bool {
-		true
-	}
-
-	/// A GPU-owned image overwritten through a buffer is reloaded from guest
-	/// memory after the GPU-written parts of video-memory homes over it are
-	/// written back (0: as before, for A/B: the reload reads older bytes
-	/// where the writers bound a home).
-	#[inline]
-	pub fn image_homes() -> bool {
-		true
-	}
-
-	/// Draws with neither color nor depth attachments whose shaders write
-	/// memory (buffer or image stores) are recorded in a rendering instance
-	/// without attachments, its area limited by the draw's scissors (0:
-	/// skipped, as before 2026-10-16: one each per recording thread in every
-	/// session, `draw with only memory writes`).
-	#[inline]
-	pub fn attachless_draws() -> bool {
-		true
-	}
-
-	/// Block-compressed textures that GPU work transcodes: the mip tail the
-	/// title stores through a view of the tail block alone (a single-level
-	/// view one swizzle block in size at the surface's base) is copied into
-	/// the tail mips (0: only the view of the whole chain is copied, as
-	/// before 2026-10-16: the tail mips kept whatever that view held).
-	#[inline]
-	pub fn block_tails() -> bool {
-		true
-	}
-
-	/// Storage images whose programs select the mip level they store to or
-	/// load from (image_store_mip / image_load_mip: the title's mip-chain
-	/// generators, several levels per dispatch) are bound one view per
-	/// level (`rdna::translate::Spec::mip_views`; 0: one view of the T#'s
-	/// base level that receives every level, as before 2026-10-16: the
-	/// character creator's face, generated mips over the base level).
-	/// Switching translates programs anew.
-	#[inline]
-	pub fn mip_views() -> bool {
-		true
 	}
 
 	/// Worker threads that compile the pipelines of the commands after a
@@ -950,16 +516,6 @@ pub mod tune {
 		}
 	}
 
-	/// Depth attachments over memory that GPU work wrote through a color
-	/// view (the half-resolution depth the title's compute shader builds
-	/// and its particles test against) get that view's data copied in
-	/// before their draws (`exec::sync_depth_views`; 0: they keep their own
-	/// contents, as before 2026-10-18: particles showed through walls).
-	#[inline]
-	pub fn depth_views() -> bool {
-		true
-	}
-
 	/// Diagnosis only (stale copies): a shared batch-start copy found clean
 	/// by a write-mark take is used without another take for this many
 	/// flips (0: checked once per synchronization epoch, as it must be).
@@ -967,53 +523,6 @@ pub mod tune {
 	#[inline]
 	pub fn pre_trust() -> u64 {
 		0
-	}
-
-	/// An indexed indirect draw whose arguments the CPU read, following one
-	/// like it with no other packet between them (the culled clusters' draws:
-	/// ~3,700 of the gate frame's ~5,600 indirect draws come in such runs),
-	/// is recorded as one more draw on the state the previous draw left
-	/// (pipeline, descriptors, dynamic state, index buffer, rendering
-	/// instance), without preparing or binding its stages again
-	/// (`Exec::draw_repeat_cpu`, with `cpu_args_base`).
-	#[inline]
-	pub fn draw_repeat() -> bool {
-		true
-	}
-
-	/// Indexed indirect draws whose arguments the CPU reads hand the start
-	/// instance to the vertex stage as Vulkan's
-	/// first instance, the stage taking that user-data word from
-	/// `gl_BaseInstance` (`DrawArgs::base_inst`), instead of in its register
-	/// (which changes the stage's SGPR data per draw). Draws like the one
-	/// before can then be repeated (`draw_repeat`) without GPU-read
-	/// arguments; stages that need the word on the CPU keep the register.
-	#[inline]
-	pub fn cpu_args_base() -> bool {
-		true
-	}
-
-	/// Stages read their SGPR data at an offset they take from a push
-	/// constant (`Spec::sgpr_pc`): the data binding covers the batch's whole
-	/// ring and stays the same from command to command, so a command whose
-	/// resources equal the one before pushes no descriptors. Read when
-	/// stages are specialized: set it at boot (`DS_SGPR_PC`; switched later,
-	/// every stage is translated and its pipelines made again). Off: on
-	/// the RTX 4090 driver it pushed 17% fewer descriptors per push yet
-	/// cost 1.8% more CPU per command (FINDINGS.md 2026-10-19).
-	#[inline]
-	pub fn sgpr_pc() -> bool {
-		false
-	}
-
-	/// A zero fill (the fill kernel over a whole range) of 256 KiB or more
-	/// whose range is all the memory of GPU-written images it clears
-	/// (`Images::fill_covered`) clears only the images: their guest memory
-	/// is not kept current, and the store across PCIe cost the GPU ~0.7 ms
-	/// per gate frame (an 18 MB layered render target each frame).
-	#[inline]
-	pub fn fill_skip() -> bool {
-		true
 	}
 
 	/// Images are evicted when video memory runs short (`images::maybe_evict`):
@@ -1047,27 +556,13 @@ pub mod tune {
 		0
 	}
 
-	/// Measurement only (unsafe): the graphics CP skips its waits for labels
-	/// compute queue 0x50 wrote last (`Cp::wait`; 1); queue 0x50 skips its
-	/// waits for labels other queues' GPU work wrote last (2).
-	#[inline]
-	pub fn xwait_skip() -> bool {
-		false
-	}
-
-	/// `xwait_skip` 2 (see there).
-	#[inline]
-	pub fn xwait_skip_acb() -> bool {
-		false
-	}
-
 	/// Consecutive direct dispatches of a program run as one dispatch
 	/// (`Spec::batched`; programs seen in runs, `shaders::mark_batchable`).
 	/// Needs bufferDeviceAddress (batched translations address their
 	/// buffers).
 	#[inline]
 	pub fn batch_cs() -> bool {
-		true && super::vk::ctx().device_addresses
+		super::vk::ctx().device_addresses
 	}
 
 	/// The title's job workers without work (`jobidle`): microseconds a
@@ -1133,14 +628,6 @@ pub mod tune {
 		get(Id::flip_grid) != 0
 	}
 
-	/// The presenter keeps the frame's aspect and halves a frame more than
-	/// twice the window's size before its last blit (`gpu::vk::present`). 0:
-	/// one blit stretched over the whole window (comparison).
-	#[inline]
-	pub fn present_fit() -> bool {
-		true
-	}
-
 	/// A frame-rate cap in frames per second (0: none): flips are shown at
 	/// least 1/cap apart, on the vblank grid a whole number of vblanks
 	/// (`hle::libs::videoout`; 30 -> every 2nd vblank at 59.94 Hz, 20 -> 3rd).
@@ -1184,34 +671,6 @@ pub mod tune {
 		16384
 	}
 
-	/// The graphics command processor records past its parallel runs
-	/// before collecting their chunks (`Cp::past_start`): its batches after
-	/// a run held until a stop (at the latest its submission's end), then
-	/// submitted after the chunks' or dropped and recorded again (default;
-	/// +0.8% at the gate, FINDINGS.md 2026-10-23); 0 off.
-	#[inline]
-	pub fn past_runs() -> bool {
-		true
-	}
-
-	/// Diagnosis: what it recorded past a run is always dropped (the path
-	/// that records it again, tested).
-	#[inline]
-	pub fn past_drop() -> bool {
-		false
-	}
-
-	/// Recording past a parallel run goes on into the title's next
-	/// submission when it is already queued, as past a label wait, instead
-	/// of stopping at the end of the run's submission (2026-11-11: 73% of
-	/// the stops past runs at the walk's Castlewall Front, the CP then
-	/// waiting ~179 us for the chunks with the GPU mostly idle; in-run A/B
-	/// x1.0046, five of five cycles ahead, FINDINGS.md 2026-11-11); 0 off.
-	#[inline]
-	pub fn past_subs() -> bool {
-		true
-	}
-
 	/// Workers each compute queue's command processor records its runs'
 	/// chunks with under front end 2 (`cp::compute_workers`; live: a pool
 	/// grows to it at the next run), 0 none; 1000 (the default since
@@ -1223,23 +682,6 @@ pub mod tune {
 	#[inline]
 	pub fn par_compute() -> u64 {
 		1000
-	}
-
-	/// Batch fusion (`exec::submit_specs`, with `submit_coalesce` above 1):
-	/// consecutive plain batches the submission thread drains together are
-	/// played into the first one's command buffer (each prologue before its
-	/// commands) and handed to Vulkan as one submission signalling the last
-	/// one's sequence: no submission boundary between them on the GPU (~22
-	/// us of idle a batch start at Castlewall Front, FINDINGS.md 2026-11-11).
-	/// 2: the same, but with the main queue idle a group's first batch is
-	/// submitted alone at once (the GPU does not wait for the others'
-	/// replay). Live; default 2 since 2026-11-11 (fusion: Castlewall Front
-	/// x1.027, the swamp x1.010 in-run; mode 2 against 1 x1.004 at
-	/// Castlewall Front; the 1-1 walk x1.015-1.019 against none in
-	/// alternating boots; FINDINGS.md).
-	#[inline]
-	pub fn submit_fuse() -> bool {
-		true
 	}
 
 	/// `submit_fuse`'s mode (0, 1, 2).
@@ -1283,29 +725,6 @@ pub mod tune {
 		}
 	}
 
-	/// Parallel runs inside a stretch recorded past a label wait (`Cp::past_wait_start`): the
-	/// graphics command processor plans them there as elsewhere (runs of `held_min` commands or
-	/// more), its workers record the chunks held (submitted when the stretch commits, in
-	/// program order: `Cp::held_collect`; a run still being collected when it settles
-	/// goes on unheld, each chunk checked as the stretch was: `Cp::unheld_collect`),
-	/// and the stretch's parts share front end 2's uploads from its first held run
-	/// (`Exec::fe2_share`). Since 2026-11-13 (TowerL Top x1.006-1.009, the CP -0.5-0.65
-	/// ms a flip; Castlewall Front level; FINDINGS.md). 0: a stretch is recorded by the
-	/// command processor alone (as before).
-	#[inline]
-	pub fn held_runs() -> bool {
-		true
-	}
-
-	/// Fast clears of a layered depth surface whose HTILE is laid out a layer after another
-	/// clear the layers its metadata writes reach (`images::meta_layer_bytes`); 0: the
-	/// whole image, as before 2026-11-19 (a fill of the shadow atlas's layer 0 cleared
-	/// all 80 layers).
-	#[inline]
-	pub fn layer_clears() -> bool {
-		true
-	}
-
 	/// The checks of threads that arm as they take (all but the graphics CP's and queue
 	/// 0x50's) arm runs of at most this many pages themselves and leave longer ones to the
 	/// armer behind them (`fe2::behind_thread`); 0: every run themselves. 1024 the default
@@ -1315,18 +734,6 @@ pub mod tune {
 	#[inline]
 	pub fn arm_inline_max() -> u64 {
 		1024
-	}
-
-	/// A stretch past a label wait whose check at its label (`Exec::past_current_for`) finds
-	/// pages written since its own checks uploads them in a batch of their own, submitted
-	/// before the stretch's (its copies run after the label, from guest memory as it is
-	/// then: `Exec::past_repair`), instead of being dropped and recorded again. Since
-	/// 2026-11-13 (held runs' chunks check earlier: their stale drops and the backoff
-	/// they caused, ~200 waits a window not gone past at TowerL Top, went). 0: dropped
-	/// (as before).
-	#[inline]
-	pub fn past_repair() -> bool {
-		true
 	}
 
 	/// The fewest commands a run planned inside a stretch past a label wait is held at (`tune
@@ -1344,46 +751,6 @@ pub mod tune {
 		get(Id::async_gfx_inline)
 	}
 
-	/// Zero fills' stores into guest memory left out where guest memory holds zeros already
-	/// (`gpu::zk`; with the ordered compute queue on, its batches store their fills whole and
-	/// only the main queue's zero stores set bits: `Exec::fill_in_place_parts`).
-	pub fn zk() -> bool {
-		true
-	}
-
-	/// Ordered async compute: a compute batch's prologue (its uploads into the mirror) on the
-	/// compute family's queue right before it instead of on the main queue
-	/// (`Exec::begin_batch`; live at batch boundaries): no main-queue wait for an
-	/// earlier compute batch whose writes its uploads would undo; its uploads count for
-	/// other batches once it completed, and the main queue's later batches that write
-	/// into its pages wait for it (`exec::XC_UPLOADS`). The default since 2026-11-16:
-	/// Doran x1.034 at 240 Hz, TowerL Top x1.010 at 59.94 Hz, the swamp x1.005, every
-	/// cycle (FINDINGS.md 2026-11-16).
-	pub fn xq_pre_c() -> bool {
-		true
-	}
-
-	/// The lean lane (ROUTE60.md "2026-11-16 midday"): stage preparations through compiled
-	/// plans (`shaders::lean`), with the full path for what they leave; `DS_LEAN_CHECK=1`
-	/// prepares both ways and compares. Live (each preparation reads it). The default since
-	/// 2026-11-16 evening (exact by the compare mode; preparations 17.5% cheaper); `DS_LEAN=0`
-	/// is the diagnosis fallback.
-	#[inline]
-	pub fn lean() -> bool {
-		true
-	}
-
-	/// The lean lane's run-time parts (2026-11-16 night; the preparations are `lean`): front
-	/// end 2's page memo (`exec::PageMemo`: a range on pages the executor's batch
-	/// placed under the same epoch, wanted state and mappings is placed without front
-	/// end 2's check), its lean check of small read-only ranges
-	/// (`Exec::fe2_place_quick`) and the lean shader-read sync (`Exec::sync_quick`).
-	/// `DS_LANE=0` the fallback; `DS_PAGE_MEMO_CHECK=1` places every memo
-	/// and lean-check answer again in full and compares.
-	pub fn lane() -> bool {
-		true
-	}
-
 	/// Runs of a batched program as data (2026-11-17; ROUTE60.md's first section): a later
 	/// command of an open batched run whose resources are the run's but for read-only buffers
 	/// binds those alone and takes the rest of its SGPR data from the run's first command
@@ -1396,29 +763,11 @@ pub mod tune {
 		1
 	}
 
-	/// The copy kernel's tiny read-only inputs (its pattern and its control block, at most
-	/// `exec::TINY_SNAP_BYTES`: CPU-written, as its forwarding takes them) are bound from a
-	/// snapshot of guest memory taken when the dispatch is recorded, not from front end 2's
-	/// mirror (a stale pattern there gave whole batches of draw records garbage counts:
-	/// FINDINGS.md 2026-11-17 afternoon). 0: from the mirror like every other buffer.
-	pub fn copy_snap() -> bool {
-		true
-	}
-
 	/// Whether a run without a window presents a small image a flip to a swapchain that is
 	/// never shown (`vk::present::headless_present`): the driver's power management then
 	/// runs the GPU as it does for a run with a window. 0: nothing is presented.
 	pub fn headless_present() -> bool {
 		get(Id::headless_present) != 0
-	}
-
-	/// The game's step per frame (`gamestep`): 1 the port sets it from the frames shown (the
-	/// time between the flips, smoothed over `pace_smooth` frames: the same game speed at
-	/// every frame rate, the step exact while every frame is shown as long as the last); 0
-	/// the title's own (1/59.94 s at least and in halves of it: fast above 60 frames a
-	/// second).
-	pub fn pace_step() -> bool {
-		true
 	}
 
 	/// Over how many frames the game's step is the mean of the times between flips (1 to 32;
@@ -1458,28 +807,11 @@ pub mod tune {
 		super::vk::ctx().robust2_null
 	}
 
-	/// The title's convolution reverb computed (`hle::libs::acm_conv`,
-	/// default); 0: its jobs left undone (no reverb, the stand-in before
-	/// 2026-10-23).
-	#[inline]
-	pub fn acm_reverb() -> bool {
-		true
-	}
-
 	/// The graphics CP's label waits of 1 ms or more still to be logged in
 	/// detail (`tune trace_waits <n>`: the next n, wherever they happen;
 	/// `DS_TRACE_WAITS=<queue>` logs a queue's first 200 from the start).
 	pub fn take_trace_waits() -> bool {
 		false && count_down("trace_waits")
-	}
-
-	/// The graphics CP's planning of parallel runs without its costliest
-	/// steps (2026-10-23, a vista's profile): indirect-argument ranges
-	/// merged as they come instead of sorted, run costs pruned once a frame,
-	/// the instance-offset slot's last answer reused; 0: as before (A/B).
-	#[inline]
-	pub fn plan_fast() -> bool {
-		true
 	}
 
 	/// Programs compiled in the background at their first use, their
@@ -1495,19 +827,6 @@ pub mod tune {
 	#[inline]
 	pub fn async_particles() -> u64 {
 		get(Id::async_particles)
-	}
-
-	/// A dispatch's new VRAM shadows get the guest data in the batch's
-	/// prologue (before all its work) when nothing earlier in the batch
-	/// writes their window, instead of by copies and two barriers before
-	/// the dispatch: those barriers drained the GPU before every such
-	/// dispatch, so the title's particle chain (~1,000 small dispatches a
-	/// frame, each writing small buffers of its own) ran one dispatch at a
-	/// time (`--dispatch-bench`: 256 dispatches overlap in 61 us, 6 ms with
-	/// a barrier between). 0: as before.
-	#[inline]
-	pub fn shadow_pre() -> bool {
-		true
 	}
 
 	/// The fewest bytes a read-only binding inside a range GPU work writes
@@ -1552,22 +871,6 @@ pub mod tune {
 		get(Id::acb50_cpus)
 	}
 
-	/// A write-watched home's check for CPU writes queries its pages with
-	/// the homes' lock released (`homes::check_before_lock`; 0: under the
-	/// lock, as before).
-	#[inline]
-	pub fn home_check_unlocked() -> bool {
-		true
-	}
-
-	/// A write-watched home's check for CPU writes covers the 2 MiB windows
-	/// of the binding that needs it (`homes::CHECK_WIN`; 0: the whole home
-	/// at once, as before).
-	#[inline]
-	pub fn home_check_win() -> bool {
-		true
-	}
-
 	/// GPU-resolved chains (RENDERER.md "GPU-resolved item passes"): 0 off,
 	/// 1 the guest page table is kept and programs found eligible resolve
 	/// their per-item chains in the shader (batched compute programs and draw
@@ -1577,25 +880,6 @@ pub mod tune {
 	/// item culls GPU-resolved, FINDINGS.md 2026-11-18).
 	pub fn gpu_chains() -> u64 {
 		0
-	}
-
-	/// A forwarded copy's entry also accepts, as words memory holds before
-	/// it runs, those of the earlier copies into the same destination it
-	/// replaced (`forward::Entry::earlier`); 0: only the destination's words
-	/// when it was recorded (a reader that met an earlier copy's word ended
-	/// the entry as the title's rewrite).
-	#[inline]
-	pub fn forward_earlier() -> bool {
-		true
-	}
-
-	/// The graphics CP forwards the per-view copies it records past a
-	/// parallel run too, into a view of its own until the stretch commits
-	/// (`forward::hold_begin`); 0: not forwarded there (readers after them
-	/// waited for the GPU).
-	#[inline]
-	pub fn forward_held() -> bool {
-		true
 	}
 
 	/// While most of a label's recent stretches past its waits were
@@ -1613,23 +897,6 @@ pub mod tune {
 	#[inline]
 	pub fn submit_coalesce() -> u64 {
 		16
-	}
-
-	/// Front end 2: at its label a stretch past a label wait whose checks
-	/// needed an older epoch than its label does (the label's writer
-	/// synchronized after them) is checked again as of that epoch, and
-	/// dropped and recorded again when a page it bound was written since
-	/// (`Exec::past_current_for`; 0: kept unchecked, as before 2026-10-29,
-	/// when 59% of the vista's stretches bound such pages).
-	pub fn past_check() -> bool {
-		true
-	}
-
-	/// Front end 2: a stretch past a label wait uploads the pages of its
-	/// small bindings written within their hot window as they are when it
-	/// runs, whatever its checks found (`fe2::hot_pages`; 0: as checked).
-	pub fn past_hot() -> bool {
-		true
 	}
 
 	/// Flips a read that dropped a stretch past a label wait stops later
@@ -1650,27 +917,6 @@ pub mod tune {
 	/// `par_min_compute` say (`par::floor`; 48 as before 2026-10-29).
 	pub fn par_floor() -> u64 {
 		48
-	}
-
-	/// Timing only (a title thread that sees a label may read data older
-	/// than it): front end 2 records no write-back before the CP writes the
-	/// GPU performs; what the batch's work wrote reaches guest memory at its
-	/// close (the upper bound of write-backs only where the CPU reads).
-	pub fn fe2_cpw_close() -> bool {
-		false
-	}
-
-	/// Front end 2 (default since 2026-10-29: +2.5% at the vista over four
-	/// rounds, queue 0x50's GPU time -0.7 to -1.0 ms a frame; tour clean):
-	/// no write-back before a CP
-	/// write the GPU performs to a label one of our command processors waits
-	/// on (`cp::cp_waited`: GPU-to-GPU synchronization; those threads read
-	/// GPU-written data on the CPU only once the writer's batch is done, its
-	/// close's write-back included); labels no CP waits on keep theirs (a
-	/// title thread may poll them). Left open: a title thread polling a label
-	/// our CPs wait on too, and reading data before the batch completes.
-	pub fn fe2_cpw_waited() -> bool {
-		true
 	}
 
 	/// Diagnosis: ns of spin at each draw and dispatch of the executors
@@ -1789,18 +1035,6 @@ pub mod tune {
 		get(Id::uncapped) != 0
 	}
 
-	/// GPU-performed CP writes (WRITE_DATA) without the full barrier after
-	/// them (front end 2): a later command, fill, CP write or timestamp store
-	/// of the batch whose ranges overlap one records the barrier first; and
-	/// without the one before them unless the title's synchronization is
-	/// pending or the batch wrote the range since its last barrier (the
-	/// console's CP does not wait for earlier work at a WRITE_DATA either).
-	/// 0: a full barrier on both sides (as before 2026-11-09). Live.
-	#[inline]
-	pub fn cpw_lazy() -> bool {
-		true
-	}
-
 	/// Diagnosis (live, exact: only GPU time and order added): after a
 	/// write-back's barriers, one workgroup of a ballast kernel running
 	/// this many steps of a dependent chain into a buffer of its own,
@@ -1819,27 +1053,6 @@ pub mod tune {
 		0
 	}
 
-	/// Unbounded stage bindings (base pointers whose loads the translation
-	/// cannot bound, placed up to 256 MiB) are bounded by the page
-	/// allocator's record holding their base (`engine::record_extent`):
-	/// front end 2 checks and places that. It assumes a shader reads only
-	/// inside the engine allocation its pointer lies in; 0 places the 256
-	/// MiB as before 2026-11-09 night. Live.
-	#[inline]
-	pub fn unb_bound() -> bool {
-		true
-	}
-
-	/// The recording path rebuilt (R2, ROUTE60.md 2026-11-10 afternoon):
-	/// per-thread program and plan records, leaner preparation, binding and
-	/// synchronization, each producing what the earlier path produces. The
-	/// default since 2026-11-10 evening (the 1-1 walk x1.06-1.09 in boots,
-	/// the vista level; 0: the earlier path, for A/Bs).
-	#[inline(always)]
-	pub fn r2() -> bool {
-		true
-	}
-
 	/// Bumped by every switch change after boot (`set`, `set_default`):
 	/// per-thread records of switch-derived state hold while it is unchanged.
 	static GEN: AtomicU64 = AtomicU64::new(0);
@@ -1847,25 +1060,6 @@ pub mod tune {
 	#[inline(always)]
 	pub fn generation() -> u64 {
 		GEN.load(Ordering::Acquire)
-	}
-
-	/// Pixel programs that write no memory run their depth and stencil
-	/// tests before the shader where the draw's state lets them (no kill,
-	/// coverage or depth export, or no depth and stencil writes:
-	/// `rdna::translate::Spec::early_ok`), as the hardware does; 0: only
-	/// where the title asks (DEPTH_BEFORE_SHADER), as before 2026-10-30,
-	/// so the LOD statistics' atomics had every rasterized fragment shaded.
-	/// Read when a pixel program is prepared.
-	pub fn early_auto() -> bool {
-		true
-	}
-
-	/// Timing only at 0 (GPU writes then never reach guest memory: the
-	/// upper bound, in replays, of what the stores' write marks cost the
-	/// translations, with the write-backs they feed): translations leave
-	/// front end 2's write marks out. Read when a stage is prepared.
-	pub fn write_marks() -> bool {
-		true
 	}
 
 	/// The mirror's backing granule in pages of 64 KiB (a power of two; 0,
@@ -1895,15 +1089,6 @@ pub mod tune {
 		8
 	}
 
-	/// With `lod_late` 1: draws binding no texture whose T# enables
-	/// counting are prepared without LOD statistics (their atomics never
-	/// ran: the same reports, without the side effects; ~96% of such draws
-	/// at 1-3, -2.1% of a replayed frame's GPU time, FINDINGS.md
-	/// 2026-10-30 midday); 0: every draw keeps them (the reference).
-	pub fn lod_skip() -> bool {
-		true
-	}
-
 	/// Front end 2 stage F4's first step: uploads of 2D and array textures
 	/// of at least N MiB detiled on the GPU (`images::Images::upload_gpu`):
 	/// the tiled bytes copied from the guest-memory import windows into
@@ -1921,27 +1106,6 @@ pub mod tune {
 		8
 	}
 
-	/// Timing only at 0 (GPU writes then never reach guest memory; replays
-	/// only, as `write_marks 0`): translations mark their stores' dwords
-	/// but leave out the touched-page list (`Spec::marks_untouched`), so
-	/// write-backs find nothing to write: with `write_marks 0` it split
-	/// what the marks cost (diagnosis, 2026-10-31). Read when a stage is
-	/// prepared.
-	pub fn mark_touch() -> bool {
-		true
-	}
-
-	/// Texture uploads detiled on the CPU that waited for their transfer on
-	/// the main queue are recorded into one command buffer they share,
-	/// submitted ahead of the next batch (`images::flush_uploads`) and not
-	/// waited for (`images`; their staging freed once it completes). Read
-	/// at each upload. Default 1 since 2026-10-31 (the 1-1 walk's arrivals
-	/// 24% less hitch time, level loads' hitches lower, content drawn
-	/// sooner; FINDINGS.md); 0 waits for each transfer as before.
-	pub fn upload_batch() -> bool {
-		true
-	}
-
 	/// Batches recorded into lists that the submission thread replays into
 	/// their command buffers just before submitting them (`vk::defer`): 1
 	/// the graphics command processor's, 2 the compute ones', 4 the graphics
@@ -1952,17 +1116,6 @@ pub mod tune {
 	/// FINDINGS.md).
 	pub fn record_defer() -> u64 {
 		5
-	}
-
-	/// A large zero fill under front end 2 stores into guest memory only
-	/// where no GPU-written uncompressed image lies (`images::
-	/// gpu_written_spans`; the mirror is filled over all of it): the bytes
-	/// `fill_skip` already leaves out when such images cover a fill whole,
-	/// left out of the render-target pools' clears too (an 18 MiB one a
-	/// vista frame, in front of a label). Live; default 1 since 2026-10-31
-	/// (the vista +3%, GPU busy -1.8 ms a frame; tour clean: FINDINGS.md).
-	pub fn fill_partial() -> bool {
-		true
 	}
 
 	/// A switch's value by name; None if unknown.

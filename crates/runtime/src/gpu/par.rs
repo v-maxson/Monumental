@@ -803,11 +803,7 @@ fn commit(
 			worker: 0,
 		}
 	} else {
-		let writes = if super::tune::past_runs() {
-			cp.worker_writes()
-		} else {
-			Default::default()
-		};
+		let writes = cp.worker_writes();
 		let last = cp.worker_submit();
 		let why = if stopped.is_some() {
 			cp.worker_stop_why()

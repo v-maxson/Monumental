@@ -521,7 +521,7 @@ fn share_run(run: (u64, u64, bool), generation: u64) {
 	let mut sh = SHARED_RUNS.write();
 	if sh.0 != generation {
 		let from = sh.0;
-		if !crate::gpu::tune::map_ranges() || !revalidate(&mut sh.1, from, generation) {
+		if !revalidate(&mut sh.1, from, generation) {
 			sh.1.clear();
 		}
 		sh.0 = generation;
@@ -829,9 +829,7 @@ pub fn readable_span(a: u64) -> Option<(u64, u64)> {
 		let mut c = c.borrow_mut();
 		if c.0 != generation {
 			let from = c.0;
-			if !crate::gpu::tune::map_ranges()
-				|| !revalidate(&mut c.1, from, generation)
-			{
+			if !revalidate(&mut c.1, from, generation) {
 				c.1.clear();
 			}
 			c.0 = generation;
@@ -919,7 +917,7 @@ pub fn readable_span(a: u64) -> Option<(u64, u64)> {
 pub fn readable(a: u64, len: u64) -> bool {
 	// (R2: the map's "readable" stands; any other answer goes the table's
 	// way, which waits for a change in progress.)
-	if crate::gpu::tune::r2() && rg_readable(a, len) == Some(true) {
+	if rg_readable(a, len) == Some(true) {
 		return true;
 	}
 	let end = a.saturating_add(len.max(1));
@@ -2494,7 +2492,7 @@ fn take_written_query(lo: u64, hi: u64, out: &mut Vec<u64>, who: usize) -> Optio
 	let t = std::time::Instant::now();
 	let mut addrs = [std::ptr::null_mut::<std::ffi::c_void>(); 256];
 	let mut at = lo;
-	if crate::gpu::tune::ww_probe() {
+	{
 		// Clean ranges (most takes) end with one query that resets nothing;
 		// otherwise the resetting queries start at the first written page.
 		let mut count: usize = 1;

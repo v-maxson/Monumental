@@ -193,13 +193,7 @@ pub fn merge_pending<S: std::hash::BuildHasher>(
 pub fn meta_layer_bytes(k: &ImageKey) -> Option<u64> {
 	// (`tune layer_clears 0` / `DS_LAYER_CLEARS=0`: whole-image clears, as before.)
 	// (One mip level only: a mip-mapped array lays its levels' metadata out otherwise.)
-	if !is_depth(k.format)
-		|| k.layers <= 1
-		|| k.layers > 128
-		|| k.levels != 1
-		|| k.ty3d
-		|| !super::tune::layer_clears()
-	{
+	if !is_depth(k.format) || k.layers <= 1 || k.layers > 128 || k.levels != 1 || k.ty3d {
 		return None;
 	}
 	let s = k.width.div_ceil(8) as u64 * k.height.div_ceil(8) as u64 * 4;
@@ -3051,7 +3045,7 @@ thread_local! {
 /// of the first draw that binds each in a frame (`refresh`); texture views
 /// then stay valid across frames (`view_hit`).
 pub fn scrubbing() -> bool {
-	super::tune::tex_scrub()
+	true
 }
 
 static SCRUB_CHECKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -3546,7 +3540,7 @@ fn choose_2d(
 	notes: &mut Vec<String>,
 ) -> Result<Chose, String> {
 	let t_start = std::time::Instant::now();
-	let precise = super::tune::upload_parts() && !first && !all && only.is_some();
+	let precise = !first && !all && only.is_some();
 	let el = elem_log2(t.format).ok_or("unknown element size")?;
 	let block = is_block(t.format);
 	let layers = if key.ty3d { 1 } else { key.layers };
@@ -3717,7 +3711,7 @@ fn choose_2d(
 	// CPU writes were unchanged, run 20261013-082344). Mapping is checked
 	// for candidates only (one memory query each; a streamed array has
 	// thousands of (mip, layer)s, most of them not candidates).
-	let sums_on = super::tune::upload_parts();
+	let sums_on = true;
 	let n_sub = key.levels as usize * layers as usize;
 	let mut sums: Vec<u64> = if sums_on {
 		SUB_SUMS.lock()
@@ -4196,7 +4190,7 @@ static FIRST_OUT: [std::sync::atomic::AtomicU64; 5] =
 /// buffer the uploads share, as one left for after the lock does: 2D,
 /// smaller than `tune gpu_detile` MiB, `tune upload_batch`.
 fn reupload_on_cpu(key: &ImageKey, t: &Tsharp) -> bool {
-	if key.ty3d || !super::tune::upload_batch() {
+	if key.ty3d {
 		return false;
 	}
 	let Some(el) = elem_log2(t.format) else {
@@ -5035,7 +5029,7 @@ impl Images {
 	/// made on first use (None: no copy queue, or `tune copy_queue` 0).
 	fn copy_parts(&mut self) -> Option<(vk::CommandPool, vk::Semaphore)> {
 		let c = ctx();
-		let q = c.copy.as_ref().filter(|_| super::tune::copy_queue())?;
+		let q = c.copy.as_ref().filter(|_| true)?;
 		if self.copy_pool == vk::CommandPool::null() {
 			unsafe {
 				let pool = c.device.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(q.family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER), None).ok()?;
@@ -6723,7 +6717,7 @@ impl Images {
 		};
 		// (`tune upload_batch`: into the command buffer the uploads share,
 		// not waited for; its own staging freed once that completes.)
-		if super::tune::upload_batch() {
+		{
 			match record_batched((st.buf, st.mem), st.cap, &record) {
 				Ok(()) => {
 					UPLOAD_SPLIT[2].fetch_add(
@@ -8014,11 +8008,7 @@ impl Images {
 						&& i.write_gen > dst.block_gen
 				})
 				.max_by_key(|i| i.write_gen);
-			let tail = if super::tune::block_tails() {
-				self.tail_blocks(k, dst, bytes)
-			} else {
-				None
-			};
+			let tail = self.tail_blocks(k, dst, bytes);
 			if src.is_none() && tail.is_none() {
 				continue;
 			}

@@ -637,11 +637,10 @@ pub fn written(a: u64, n: u64) {
 	// every recording thread took the write lock and walked the entries, ~2% of the graphics
 	// workers' busy samples at Castlewall, 2026-11-16 night; an entry added meanwhile is one
 	// the write lock would have seen only by the same race.)
-	if super::tune::lane()
-		&& !ENTRIES
-			.read()
-			.iter()
-			.any(|e| e.base < a + n && a < e.base + 4 * e.words.len() as u64)
+	if !ENTRIES
+		.read()
+		.iter()
+		.any(|e| e.base < a + n && a < e.base + 4 * e.words.len() as u64)
 	{
 		return;
 	}
@@ -654,7 +653,7 @@ pub fn written(a: u64, n: u64) {
 			trace_end(e.base, 4 * e.words.len() as u64, e.seq, a, n);
 		}
 	}
-	if super::tune::forward_earlier() {
+	{
 		// The next copy into the same destination takes them as words memory
 		// may hold before it runs (usually this write is that copy's own).
 		let mut r = RECENT.lock();
@@ -707,7 +706,7 @@ fn trace_on(a: u64, n: u64) -> bool {
 	});
 	// `DS_TRACE_NOTE_FROM=sync`: while `tune trace_sync` traces waits.
 	let now = if from == u64::MAX {
-		super::tune::get_trace_sync()
+		false
 	} else {
 		super::FRAMES.load(Ordering::Relaxed) >= from
 	};
@@ -1047,7 +1046,7 @@ pub fn add(
 		.iter()
 		.find(|e| e.base == base && e.words.len() as u64 == n)
 	{
-		Some(e) if super::tune::forward_earlier() => {
+		Some(e) => {
 			let mut v: Vec<Arc<[u32]>> = e.earlier.iter().cloned().collect();
 			v.push(e.words.clone());
 			if v.len() > EARLIER_MAX {
@@ -1056,14 +1055,13 @@ pub fn add(
 			v.into()
 		}
 		// One this copy's own write ended a moment ago (`written`).
-		_ if super::tune::forward_earlier() => {
+		_ => {
 			let mut r = RECENT.lock();
 			match r.iter().position(|x| x.0 == base && x.1 as u64 == n) {
 				Some(i) => r.remove(i).2,
 				None => Arc::from(Vec::new()),
 			}
 		}
-		_ => Arc::from(Vec::new()),
 	};
 	g.retain(|e| !(e.base < end && base < e.base + 4 * e.words.len() as u64));
 	if g.len() >= MAX_ENTRIES {
@@ -1125,9 +1123,7 @@ fn add_held(
 	HELD.with(|h| {
 		let mut h = h.borrow_mut();
 		let x = h.as_mut().expect("held view");
-		let earlier: Arc<[Arc<[u32]>]> = if !super::tune::forward_earlier() {
-			Arc::from(Vec::new())
-		} else if let Some(e) = x
+		let earlier: Arc<[Arc<[u32]>]> = if let Some(e) = x
 			.entries
 			.iter()
 			.find(|e| e.base == base && e.words.len() as u64 == n)

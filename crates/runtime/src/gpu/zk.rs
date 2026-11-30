@@ -165,7 +165,7 @@ fn get() -> Option<&'static Zk> {
 
 /// Zero stores check the bitmap (`tune zk`, made).
 pub fn on() -> bool {
-	super::tune::zk() && get().is_some()
+	get().is_some()
 }
 
 /// The bitmap's device address for front end 2's write-back kernels (0: none; they then clear
@@ -481,7 +481,7 @@ pub fn status_line() -> String {
 	let all = (g[0] as u64 + g[1] as u64).max(1);
 	format!(
 		"    zero-known pages (`tune zk` {}): {} zero stores of eligible fills ({} MiB), the GPU's count as of its last copy: pages stored {}, left out as zero {} ({:.1}%){}; bits cleared before stores for CPU writes or mapping changes {} pages (CPU writes the fills' queries found {}), clears recorded for other writers {}; fills stored whole as before (not eligible) {}\n",
-		super::tune::zk() as u8,
+		true as u8,
 		s[0],
 		s[1] >> 20,
 		g[0],

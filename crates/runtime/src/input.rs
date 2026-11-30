@@ -303,7 +303,7 @@ fn flips_for(dur: std::time::Duration) -> u64 {
 
 /// Under `FLIP_TIMED`, a timed press or a stick the title's automation asked for
 /// (`dsport-control: press <buttons> <n>ms` or `stick l|r <x> <y> <ms>`) held from the frame it
-/// was printed in (true), instead of from the control file's next poll, up to 250 ms later (30
+/// was printed in true, instead of from the control file's next poll, up to 250 ms later (30
 /// frames of the fast-forward: its fights' presses would have bunched). Other lines: false.
 pub fn control_now(line: &str) -> bool {
 	if !FLIP_TIMED.load(std::sync::atomic::Ordering::Relaxed) {

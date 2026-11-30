@@ -417,7 +417,7 @@ pub fn short_sleep(d: std::time::Duration) {
 	    static TIMER: Timer = Timer(unsafe { CreateWaitableTimerExW(std::ptr::null(), std::ptr::null(), CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS) });
 	}
 	// Zero: yield as std's sleep does (Sleep(0)).
-	if d.is_zero() || !crate::gpu::tune::timer_sleep() {
+	if d.is_zero() {
 		std::thread::sleep(d);
 		return;
 	}

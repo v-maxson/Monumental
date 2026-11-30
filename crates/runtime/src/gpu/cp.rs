@@ -1572,25 +1572,6 @@ pub fn after_batch() -> u64 {
 	AFTER_BATCH.with(|c| c.get())
 }
 
-fn cpw_note(queue: &str, a: u64, n: u64, at: u64, opcode: u32) {
-	if !super::tune::race_checks() {
-		return;
-	}
-	let s = CPW_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
-	let after = AFTER_BATCH.with(|c| c.get());
-	let q: Arc<str> = queue.into();
-	let mut g = CPW_LOG.lock();
-	let m = g.get_or_insert_with(HashMap::new);
-	if m.len() > 1 << 21 {
-		m.clear();
-	}
-	let mut g8 = a & !7;
-	while g8 < a + n.min(1 << 16) {
-		m.insert(g8, (s, after, q.clone(), at, opcode));
-		g8 += 8;
-	}
-}
-
 /// The latest CPU-performed CP write into [a, a + n) with an order number
 /// above `after` (as `cpw_since`).
 pub fn cpw_since_range(a: u64, n: u64, after: u64) -> Option<(u64, u64, String, u64, u32)> {
@@ -1967,7 +1948,7 @@ pub static MDI_COUNT_FROM_MEMORY: AtomicU64 = AtomicU64::new(0);
 pub static ARGS_BEYOND: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 
 fn promises_on() -> bool {
-	super::tune::promises()
+	true
 }
 
 pub(super) fn promise(seq: u64, addr: u64, value: u64, bytes: u8, by_cpu: bool, view: u32) {
@@ -3121,10 +3102,11 @@ impl Cp {
 	fn past_goes_on(&self) -> bool {
 		let more = || self.more_follows.as_ref().is_some_and(|f| f());
 		self.depth == 1
-			&& (self.past.as_ref().is_some_and(|p| {
-				p.across && (self.next_in_submission
-					|| (super::tune::past_subs() && more()))
-			}) || (self.past_wait.is_some() && (self.next_in_submission || more())))
+			&& (self.past
+				.as_ref()
+				.is_some_and(|p| p.across && (self.next_in_submission || (more())))
+				|| (self.past_wait.is_some()
+					&& (self.next_in_submission || more())))
 	}
 
 	/// Whether what this command processor records now may be recorded
@@ -3132,18 +3114,16 @@ impl Cp {
 	/// wait, or past a run with `tune past_subs`): the queue's worker keeps
 	/// the submissions it runs through meanwhile (`take_rewind_sub`).
 	pub fn holds_across(&self) -> bool {
-		self.past_wait.is_some() || (super::tune::past_subs() && self.past.is_some())
+		self.past_wait.is_some() || (self.past.is_some())
 	}
 
 	pub fn chunk_state(&self) -> ChunkState {
-		let (c, s, u) = if super::tune::lean_regs() {
+		let (c, s, u) = {
 			(
 				high(Space::Ctx, CTX_DWORDS),
 				high(Space::Sh, SH_DWORDS),
 				high(Space::Uc, UC_DWORDS),
 			)
-		} else {
-			(CTX_DWORDS, SH_DWORDS, UC_DWORDS)
 		};
 		ChunkState {
 			regs: Regs {
@@ -3786,10 +3766,7 @@ impl Cp {
 		// Front end 2: gone past, the wait released nothing yet; the
 		// stretch checks as of the epoch at each check and is checked again
 		// at its label, where its view is taken.
-		if quiet && self.last_wait_kind == b'G'
-			&& self.past_wait.is_some()
-			&& super::tune::past_check()
-		{
+		if quiet && self.last_wait_kind == b'G' && self.past_wait.is_some() {
 			QUIET_WAITS[1].fetch_add(1, Ordering::Relaxed);
 			return;
 		}
@@ -4306,77 +4283,6 @@ impl Cp {
 		}
 	}
 
-	/// Census (`HS_CENSUS`): from `from`, the stretch a compute queue's run
-	/// would be if WRITE_DATA, label waits and flushes left it open; counted
-	/// once per stretch (`hs_until`).
-	fn handshake_census(&mut self, f: &Fetched, from: u64, end: u64) {
-		if self.hs_until.0 == end && from < self.hs_until.1 {
-			return;
-		}
-		let mut c = from;
-		let mut n = 0u64;
-		while c < end && valid(c, 4) {
-			let h = f.rd(c);
-			match h >> 30 {
-				3 => {}
-				2 => {
-					c += 4;
-					continue;
-				}
-				_ => break,
-			}
-			let count = (h >> 16) & 0x3FFF;
-			if count == 0x3FFF {
-				c += 4;
-				continue;
-			}
-			if h & 1 != 0 {
-				break;
-			}
-			let opc = (h >> 8) & 0xFF;
-			let len = count as u64 + 1;
-			let next = c + 4 * (len + 1);
-			if next > end || !valid(c, 4 * (len + 1)) {
-				break;
-			}
-			if is_command(opc) {
-				n += 1;
-			} else if opc == op::NOP {
-				if len >= 2
-					&& f.rd(c + 4) == DS_MAGIC
-					&& !matches!(
-						f.rd(c + 8),
-						pop::PUSH_MARKER
-							| pop::SET_MARKER
-							| pop::POP_MARKER
-					) {
-					break;
-				}
-			} else if !(opc == op::SET_BASE
-				|| is_state(opc)
-				|| matches!(
-					opc,
-					op::EVENT_WRITE
-						| op::ACQUIRE_MEM
-						| op::WAIT_REG_MEM
-						| op::WAIT_REG_MEM64
-				)
-				|| (opc == op::WRITE_DATA && len <= 4))
-			{
-				break;
-			}
-			c = next;
-		}
-		self.hs_until = (end, c);
-		let par_min =
-			(super::tune::par_min_compute() as usize).max(super::par::floor()) as u64;
-		HS_CENSUS[0].fetch_add(1, Ordering::Relaxed);
-		HS_CENSUS[1].fetch_add(n, Ordering::Relaxed);
-		if n >= par_min {
-			HS_CENSUS[2].fetch_add(n, Ordering::Relaxed);
-		}
-	}
-
 	/// The planner's scan of the run at `from` (`par_plan`, `plan_ahead`): its commands up to
 	/// the first packet a run cannot hold. Label waits' reads are prepared and runs'
 	/// timestamps written as it passes them (`run_pass`).
@@ -4395,8 +4301,7 @@ impl Cp {
 		// queue's planning waited ~1-3 ms twice a frame at the swamp for
 		// the tessellation preparation's arguments, FINDINGS.md; captures
 		// and interpreter checks read them here).
-		let gpu_dispatch_args = super::tune::gpu_indirect()
-			&& !super::capture::capturing()
+		let gpu_dispatch_args = !super::capture::capturing()
 			&& !super::verify::enabled()
 			&& !(super::exec::enabled() && super::emucheck::wanted(self));
 		// The run's signature: its packet headers (opcode and size), the
@@ -4612,9 +4517,7 @@ impl Cp {
 		let sig = (sig ^ n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
 		let frame = super::FRAMES.load(Ordering::Relaxed);
 		let costed = {
-			if self.run_costs.len() > 512
-				&& (self.run_costs_pruned != frame || !super::tune::plan_fast())
-			{
+			if self.run_costs.len() > 512 && (self.run_costs_pruned != frame) {
 				self.run_costs_pruned = frame;
 				self.run_costs.retain(|_, r| r.seen + 120 >= frame);
 			}
@@ -4643,7 +4546,7 @@ impl Cp {
 		let mut states: Vec<Box<ChunkState>> = Vec::new();
 		let mut c = from;
 		// (`tune plan_check`: the same a register at a time.)
-		let mut check = super::tune::plan_check().then(|| self.chunk_state());
+		let mut check = false.then(|| self.chunk_state());
 		for &s in &starts {
 			while c < s {
 				let h = f.rd(c);
@@ -4744,97 +4647,84 @@ impl Cp {
 		// The state at the run's end (`tune past_runs`: the graphics command
 		// processor goes on from there before collecting the chunks).
 		let mut end_unknown: Vec<u32> = Vec::new();
-		let end_state =
-			(super::tune::past_runs() && self.main_gfx && !held_run).then(|| {
-				let tc = timing.then(Instant::now);
-				let mut st = st.clone();
-				if let Some(tc) = tc {
-					PLAN_CLONE_NS.fetch_add(
-						tc.elapsed().as_nanos() as u64,
-						Ordering::Relaxed,
-					);
+		let end_state = (self.main_gfx && !held_run).then(|| {
+			let tc = timing.then(Instant::now);
+			let mut st = st.clone();
+			if let Some(tc) = tc {
+				PLAN_CLONE_NS.fetch_add(
+					tc.elapsed().as_nanos() as u64,
+					Ordering::Relaxed,
+				);
+			}
+			let mut c = c;
+			while c < run_end {
+				let h = f.rd(c);
+				if h >> 30 == 2 {
+					c += 4;
+					continue;
 				}
-				let mut c = c;
-				while c < run_end {
-					let h = f.rd(c);
-					if h >> 30 == 2 {
-						c += 4;
-						continue;
-					}
-					let count = (h >> 16) & 0x3FFF;
-					if count == 0x3FFF {
-						c += 4;
-						continue;
-					}
-					let n = count as u64 + 1;
-					let at = c;
-					let opc = (h >> 8) & 0xFF;
-					let p = |i: u64| f.rd(at + 4 * (1 + i));
-					if matches!(
-						opc,
-						op::DRAW_INDIRECT | op::DRAW_INDEX_INDIRECT
-					) {
-						let (vtx_loc, inst_loc) =
-							(p(1) & 0xFFFF, p(1) >> 16);
-						let inst_loc = if inst_loc != 0 {
-							inst_loc
-						} else {
-							let r = ScanRegs {
-								sh: &st.regs.sh,
-								ctx: &st.regs.ctx,
-							};
-							crate::hle::libs::agc::instance_offset_slot(
-								super::shaders::ngg_addr_of(&r),
-							)
-							.map_or(0, |s| 0x8C + s)
+				let count = (h >> 16) & 0x3FFF;
+				if count == 0x3FFF {
+					c += 4;
+					continue;
+				}
+				let n = count as u64 + 1;
+				let at = c;
+				let opc = (h >> 8) & 0xFF;
+				let p = |i: u64| f.rd(at + 4 * (1 + i));
+				if matches!(opc, op::DRAW_INDIRECT | op::DRAW_INDEX_INDIRECT) {
+					let (vtx_loc, inst_loc) = (p(1) & 0xFFFF, p(1) >> 16);
+					let inst_loc = if inst_loc != 0 {
+						inst_loc
+					} else {
+						let r = ScanRegs {
+							sh: &st.regs.sh,
+							ctx: &st.regs.ctx,
 						};
-						for r in [vtx_loc, inst_loc] {
-							if r != 0 && !end_unknown.contains(&r) {
-								end_unknown.push(r);
-							}
+						crate::hle::libs::agc::instance_offset_slot(
+							super::shaders::ngg_addr_of(&r),
+						)
+						.map_or(0, |s| 0x8C + s)
+					};
+					for r in [vtx_loc, inst_loc] {
+						if r != 0 && !end_unknown.contains(&r) {
+							end_unknown.push(r);
 						}
 					}
-					if matches!(
-						opc,
-						op::DRAW_INDEX_INDIRECT_MULTI
-							| op::DRAW_INDIRECT_MULTI
-					) {
-						let (vtx_loc, inst_loc, id_loc) = (
-							p(1) & 0xFFFF,
-							p(2) & 0xFFFF,
-							p(3) & 0xFFFF,
-						);
-						let inst_loc = if inst_loc != 0 {
-							inst_loc
-						} else {
-							let r = ScanRegs {
-								sh: &st.regs.sh,
-								ctx: &st.regs.ctx,
-							};
-							crate::hle::libs::agc::instance_offset_slot(
-								super::shaders::ngg_addr_of(&r),
-							)
-							.map_or(0, |s| 0x8C + s)
+				}
+				if matches!(
+					opc,
+					op::DRAW_INDEX_INDIRECT_MULTI | op::DRAW_INDIRECT_MULTI
+				) {
+					let (vtx_loc, inst_loc, id_loc) =
+						(p(1) & 0xFFFF, p(2) & 0xFFFF, p(3) & 0xFFFF);
+					let inst_loc = if inst_loc != 0 {
+						inst_loc
+					} else {
+						let r = ScanRegs {
+							sh: &st.regs.sh,
+							ctx: &st.regs.ctx,
 						};
-						for r in [
-							vtx_loc,
-							inst_loc,
-							if p(3) & (1 << 31) != 0 {
-								id_loc
-							} else {
-								0
-							},
-						] {
-							if r != 0 && !end_unknown.contains(&r) {
-								end_unknown.push(r);
-							}
+						crate::hle::libs::agc::instance_offset_slot(
+							super::shaders::ngg_addr_of(&r),
+						)
+						.map_or(0, |s| 0x8C + s)
+					};
+					for r in [
+						vtx_loc,
+						inst_loc,
+						if p(3) & (1 << 31) != 0 { id_loc } else { 0 },
+					] {
+						if r != 0 && !end_unknown.contains(&r) {
+							end_unknown.push(r);
 						}
 					}
-					Self::apply_state(&mut st, opc, n, &p);
-					c += 4 * (n + 1);
 				}
-				st
-			});
+				Self::apply_state(&mut st, opc, n, &p);
+				c += 4 * (n + 1);
+			}
+			st
+		});
 		PlanChunks {
 			main_n,
 			firsts,
@@ -4918,16 +4808,8 @@ impl Cp {
 	/// `from` into chunks when it is long enough: the first stays here, the
 	/// others go to the workers' queue now (`gpu::par`).
 	fn par_plan(&mut self, f: &Fetched, from: u64, end: u64) {
-		if self.compute
-			&& super::tune::cp_classes()
-			&& self.name.strip_prefix("gpu-acb").and_then(|h| {
-				u64::from_str_radix(h.trim_start_matches("0x"), 16).ok()
-			}) == Some(super::tune::cp_classes_acb())
-		{
-			self.handshake_census(f, from, end);
-		}
 		// (Profile: `tune cp_classes`, `PLAN_PHASES`.)
-		let mut lap = PlanLaps(super::tune::cp_classes().then(Instant::now));
+		let mut lap = PlanLaps(false.then(Instant::now));
 		let k = if self.compute {
 			compute_workers()
 		} else {
@@ -4947,7 +4829,7 @@ impl Cp {
 		};
 		let PlanScan {
 			ends,
-			mut args,
+			args,
 			passed,
 			own_waits,
 			cp_writes,
@@ -4977,14 +4859,7 @@ impl Cp {
 			// Not again before execution passes this run's end.
 			self.par_skip = (end, run_end);
 			self.par_skip_n = n;
-			if self.main_gfx && super::tune::cp_classes() {
-				self.run_watch = Some((
-					run_end,
-					super::precache::epoch() as u32,
-					Instant::now(),
-				));
-				RUN_EPOCHS[0].fetch_add(1, Ordering::Relaxed);
-			}
+
 			lap.mark(0);
 			PLAN_PHASES[1].fetch_add(1, Ordering::Relaxed);
 			return;
@@ -5062,19 +4937,7 @@ impl Cp {
 				e.evict_watched_homes();
 			}
 		}
-		if !args.is_empty() && !super::tune::plan_fast() {
-			args.sort_unstable();
-			let mut merged: Vec<(u64, u64)> = Vec::new();
-			for (a, n) in args {
-				match merged.last_mut() {
-					Some(m) if a <= m.0 + m.1 + 4096 => {
-						m.1 = m.1.max(a + n - m.0)
-					}
-					_ => merged.push((a, n)),
-				}
-			}
-			self.sync_reads(&merged);
-		} else if !args.is_empty() {
+		if !args.is_empty() {
 			// The records come from a few arrays, interleaved (sorting
 			// thousands per run was ~13% of the graphics CP's busy time at
 			// a vista): each extends the open range it continues (one per
@@ -5507,8 +5370,7 @@ impl Cp {
 		// Pages written since its checks: uploaded first (`tune past_repair`).
 		if let Ok(stale) = &verdict {
 			if !stale.is_empty()
-				&& !(super::tune::past_repair()
-					&& self.exec.as_mut().is_some_and(|e| e.repair_now(stale)))
+				&& !(self.exec.as_mut().is_some_and(|e| e.repair_now(stale)))
 			{
 				verdict = Err("checks older than its label");
 			}
@@ -5564,8 +5426,7 @@ impl Cp {
 	/// Whether a parallel run may be planned while recording past a label wait (`tune
 	/// held_runs`): its chunks are recorded held (`par::Run::held`).
 	fn held_runs_ok(&self) -> bool {
-		super::tune::held_runs()
-			&& self.past.is_none()
+		self.past.is_none()
 			&& self.past_wait.as_deref().is_some_and(|w| {
 				w.share != 0
 					&& (w.part as usize) + 4 < super::fe2::RUN_CHUNKS as usize
@@ -5740,7 +5601,7 @@ impl Cp {
 			fence_pending: self.fence_pending,
 			began: Instant::now(),
 			ticks: 0,
-			share: if super::tune::held_runs() && held_backoff_pass(a) {
+			share: if held_backoff_pass(a) {
 				super::par::new_run_id()
 			} else {
 				0
@@ -5791,9 +5652,7 @@ impl Cp {
 		// (A run held planning passed over, `tune held_runs`, may be planned once the
 		// stretch settled: its label passed, its clears applied at its
 		// start.)
-		if super::tune::held_runs() {
-			self.par_skip = (0, 0);
-		}
+		self.par_skip = (0, 0);
 		let mut w = self.past_wait.take().unwrap();
 		let held = self.held.take();
 		let (why, at) = held
@@ -5819,9 +5678,7 @@ impl Cp {
 		// again as of the epoch its label needs (`tune past_check`), and
 		// recorded again when a page was written since (`DS_FE2_STRETCH_AUDIT=1`:
 		// counted, kept).
-		let needs = (super::fe2::on()
-			&& (super::tune::past_check() || super::fe2::stretch_audit()))
-		.then(|| self.label_needs(w.a, w.wide));
+		let needs = (super::fe2::on()).then(|| self.label_needs(w.a, w.wide));
 		let audit = super::fe2::stretch_audit();
 		let writes = super::exec::journal_end();
 		PAST_WAITS[3].fetch_add(commands, Ordering::Relaxed);
@@ -5940,11 +5797,9 @@ impl Cp {
 			e.past_checks_want() < n
 				&& !e.past_current_for(n)
 				&& !audit
-				&& !(super::tune::past_repair() && e.past_repair())
+				&& !(e.past_repair())
 		}) {
 			Some(why)
-		} else if super::tune::past_drop() {
-			Some("dropped (past_drop)")
 		} else {
 			None
 		};
@@ -6111,8 +5966,7 @@ impl Cp {
 	/// Whether to go past the parallel run at its first collect (`tune
 	/// past_runs`): the graphics command processor, its end state walked.
 	fn past_ok(&self) -> bool {
-		super::tune::past_runs()
-			&& self.main_gfx
+		self.main_gfx
 			&& self.held.is_none()
 			&& self.exec.is_some()
 			&& !super::capture::capturing()
@@ -6244,8 +6098,6 @@ impl Cp {
 			})
 		} {
 			Some("images with pending clears or reloads")
-		} else if super::tune::past_drop() {
-			Some("dropped (past_drop)")
 		} else {
 			None
 		};
@@ -6858,7 +6710,6 @@ impl Cp {
 							&& opcode == op::DRAW_INDEX_INDIRECT
 							&& vtx_loc == 0
 							&& (0x8C..0x8C + 32).contains(&inst_loc)
-							&& super::tune::cpu_args_base()
 							&& super::vk::try_ctx()
 								.is_some_and(|c| c.draw_parameters)
 							&& !super::shaders::cpu_args_program(ngg)
@@ -7163,18 +7014,6 @@ impl Cp {
 				DEFERRED_BY_OPCODE[k][why].fetch_add(1, Ordering::Relaxed);
 				self.fence_pending = false;
 				let f = match write {
-					Some((a, n)) if super::tune::race_checks() => {
-						let (q, at, op) = (
-							self.name.clone(),
-							self.cur_packet,
-							self.cur_opcode,
-						);
-						Box::new(move || {
-							f();
-							cpw_note(&q, a, n, at, op);
-						})
-							as Box<dyn FnOnce() + Send>
-					}
 					_ => f,
 				};
 				e.after_gpu(f, write, !end_of_pipe)
@@ -7184,15 +7023,6 @@ impl Cp {
 					self.fence_pending = false;
 				}
 				f();
-				if let Some((a, n)) = write {
-					cpw_note(
-						&self.name,
-						a,
-						n,
-						self.cur_packet,
-						self.cur_opcode,
-					);
-				}
 				None
 			}
 		}
@@ -7323,7 +7153,7 @@ impl Cp {
 	}
 
 	fn draw(&mut self, args: super::exec::DrawArgs) {
-		let laps = (!self.compute && super::tune::cp_classes()).then(|| {
+		let laps = false.then(|| {
 			IDRAW_GROUP.with(|g| {
 				g.set(if !self.main_gfx {
 					2
@@ -7441,8 +7271,7 @@ impl Cp {
 	/// to need the word on the CPU; not while a frame is captured.
 	fn cpu_args_base_ok(&self, vtx_loc: u32, inst_loc: u32) -> bool {
 		const GS_USER_DATA: u32 = 0x8C;
-		super::tune::cpu_args_base()
-			&& vtx_loc == 0
+		vtx_loc == 0
 			&& (GS_USER_DATA..GS_USER_DATA + 32).contains(&inst_loc)
 			&& !self.exec_failed
 			&& !super::capture::capturing()
@@ -7460,8 +7289,8 @@ impl Cp {
 	fn draw_cpu_args_base(&mut self, w: [u32; 5], sz: u32, inst_loc: u32) -> String {
 		const GS_USER_DATA: u32 = 0x8C;
 		let index = (self.index_base + w[2] as u64 * sz as u64, sz);
-		let laps = (!self.compute && super::tune::cp_classes()).then(Instant::now);
-		if std::mem::take(&mut self.repeat_ok) && super::tune::draw_repeat() {
+		let laps: Option<Instant> = None;
+		if std::mem::take(&mut self.repeat_ok) {
 			// (The pass census: a repeat's time by its pass, `exec::pass_note` kind 3.)
 			let census = super::exec::prog_census()
 				.then(|| (super::exec::pass_key(self), Instant::now()));
@@ -7507,8 +7336,7 @@ impl Cp {
 			});
 			return std::mem::take(&mut self.last_draw).into_owned();
 		}
-		self.repeat_ok = super::tune::draw_repeat()
-			&& self.exec.as_ref().is_some_and(|e| e.repeat_ready());
+		self.repeat_ok = self.exec.as_ref().is_some_and(|e| e.repeat_ready());
 		std::mem::take(&mut self.last_draw).into_owned()
 	}
 
@@ -7976,15 +7804,11 @@ impl Cp {
 			self.cb_note(addr, size);
 		}
 		// Time by packet class (the graphics queue; `tune cp_classes`).
-		let classes = !self.compute && super::tune::cp_classes();
+		let classes = false;
 		if classes && !f.words.is_empty() {
 			SERIAL_WHY[8].fetch_add(1, Ordering::Relaxed);
 		}
-		let acb_ops = self.compute
-			&& super::tune::cp_classes()
-			&& self.name.strip_prefix("gpu-acb").and_then(|h| {
-				u64::from_str_radix(h.trim_start_matches("0x"), 16).ok()
-			}) == Some(super::tune::cp_classes_acb());
+		let acb_ops = false;
 		loop {
 			if cur >= end {
 				// Past a run, the buffer's end is a stop (what was recorded
@@ -8679,9 +8503,7 @@ impl Cp {
 							};
 							crate::info!("trace args {a:#x} [{}] for flip {}: {w:?} vs {:#x} ps {:#x} locs {:#x} repeat_ok {}", self.name, crate::hle::libs::videoout::QUEUED_FLIP.load(Ordering::Relaxed) + 1, super::shaders::ngg_addr(self), super::shaders::ps_addr(self), p(1), self.repeat_ok);
 						}
-						let laps = (!self.compute
-							&& super::tune::cp_classes())
-						.then(|| {
+						let laps = false.then(|| {
 							IDRAW_GROUP.with(|g| {
 								g.set(if !self.main_gfx {
 									2
@@ -9176,9 +8998,6 @@ impl Cp {
 			op::DMA_DATA => self.dma_data(p),
 			op::RELEASE_MEM => self.release_mem(p),
 			op::WAIT_REG_MEM => {
-				if !super::tune::lazy_wait_submit() && self.held.is_none() {
-					self.submit_gpu("wait");
-				}
 				let c = p(0);
 				let a = addr64(p(1), p(2));
 				let flow = self.wait(c, a, false, p(3) as u64, p(4) as u64, at);
@@ -9186,9 +9005,6 @@ impl Cp {
 				return flow;
 			}
 			op::WAIT_REG_MEM64 => {
-				if !super::tune::lazy_wait_submit() && self.held.is_none() {
-					self.submit_gpu("wait");
-				}
 				let c = p(0);
 				let a = addr64(p(1), p(2));
 				let flow = self.wait(
@@ -9650,13 +9466,6 @@ impl Cp {
 				if super::fe2::on() {
 					super::fe2::invalidate(dst, if daic { 4 } else { bytes });
 				}
-				cpw_note(
-					&self.name,
-					dst,
-					if daic { 4 } else { bytes },
-					self.cur_packet,
-					self.cur_opcode,
-				);
 			}
 		}
 	}
@@ -9881,26 +9690,11 @@ impl Cp {
 		// the wait is registered (`ACTIVE_WAITS`): until 2026-10-24 it
 		// returned after that, and the never-removed entries made every
 		// later lookup slower, so its measurements understated the bound.
-		if super::tune::xwait_skip()
-			&& self.name == "gpu-gfx"
-			&& last_write(a).is_some_and(|(q, _, _)| q == "gpu-acb0x50")
-		{
-			self.note(
-				"`tune xwait_skip`: label waits for gpu-acb0x50 skipped (measurement; pictures may be wrong)",
-			);
-			return Flow::Next;
-		}
+
 		// Measurement only (`tune xwait_skip 2`, unsafe): queue 0x50 does not
 		// wait for labels other queues' GPU work wrote last (an upper bound
 		// for its recording past them).
-		if super::tune::xwait_skip_acb()
-			&& self.name == "gpu-acb0x50"
-			&& last_write(a)
-				.is_some_and(|(q, _, _)| q.starts_with("gpu-") && q != self.name)
-		{
-			self.note("`tune xwait_skip 2`: gpu-acb0x50's waits for other queues' labels skipped (measurement; pictures may be wrong)");
-			return Flow::Next;
-		}
+
 		// Recording goes on past it, held (`Cp::past_wait_ok`).
 		if self.past_wait_ok(a) {
 			self.last_wait_kind = b'G';
@@ -10223,7 +10017,7 @@ impl Cp {
 			// A replayed frame (`gpu::replay`) is not presented (its work
 			// completes here as for a flip).
 			pop::FLIP if super::replay::replaying() => self.sync(),
-			pop::FLIP if super::tune::flip_async() => {
+			pop::FLIP => {
 				label_event(&self.name, b'F', 0, self.sub_index, 0, at);
 				// Queued now, shown once this queue's GPU work before it
 				// completed (as the hardware's CP queues it) instead of the
@@ -10279,56 +10073,6 @@ impl Cp {
 				if !self.compute {
 					super::note_run_ahead();
 				}
-			}
-			pop::FLIP => {
-				self.sync();
-				label_event(&self.name, b'F', 0, self.sub_index, 0, at);
-				let handle = a(0) as i32;
-				let index = a(1) as i32;
-				let arg = addr64(a(3), a(4)) as i64;
-				// A full flip queue stalls the queue (as on hardware), which
-				// paces the title through its label waits.
-				let mut r =
-					crate::hle::libs::videoout::submit_flip(handle, index, arg);
-				if r == crate::hle::libs::videoout::ERR_FLIP_QUEUE_FULL {
-					set_state(
-						&self.name,
-						format!(
-							"flip of buffer {index}: waiting for a free flip slot"
-						),
-					);
-					while r == crate::hle::libs::videoout::ERR_FLIP_QUEUE_FULL
-						&& !crate::gpu::shutting_down()
-					{
-						std::thread::sleep(Duration::from_micros(500));
-						r = crate::hle::libs::videoout::submit_flip(
-							handle, index, arg,
-						);
-					}
-					set_state(&self.name, "running".into());
-				}
-				if r != 0 {
-					// The packet as executed and as it is in memory now (a
-					// command buffer reused before execution shows here).
-					let words: Vec<String> = (0..n.min(9))
-						.map(|k| format!("{:08x}", a(k)))
-						.collect();
-					let now: Vec<String> = (0..n.min(9) + 3)
-						.map(|k| at + 4 * k)
-						.filter(|&w| guest_readable(w, 4))
-						.map(|w| format!("{:08x}", unsafe { rd32(w) }))
-						.collect();
-					crate::warn!(
-						"gpu[{}]: flip of buffer {index} (handle {handle:#x}) failed ({r:#x}); packet at {at:#x}: args {} (memory now: {}), submitted {} ms ago",
-						self.name,
-						words.join(" "),
-						now.join(" "),
-						self.submitted_at
-							.map_or(0, |t| t.elapsed().as_millis())
-					);
-				}
-				let n = crate::gpu::FRAMES.fetch_add(1, Ordering::Relaxed) + 1;
-				super::capture::on_flip(n);
 			}
 			pop::WAIT_SAFE_FOR_RENDERING => {
 				let (handle, index) = (a(0) as i32, a(1) as i32);

@@ -89,11 +89,7 @@ impl Shared {
 	/// bytes) inside a home of `size` bytes (None: all checked).
 	fn unchecked_span(&self, a: u64, n: u64, epoch: u64, size: u64) -> Option<(u64, u64)> {
 		// `tune home_check_win` 0: every window of the home at once.
-		let r = if super::tune::home_check_win() {
-			self.win_range(a, n)
-		} else {
-			0..self.wins.len()
-		};
+		let r = self.win_range(a, n);
 		let first = r
 			.clone()
 			.find(|&i| self.wins[i].load(Ordering::Acquire) != epoch)?;
@@ -425,9 +421,7 @@ pub fn bind(
 		Fast::Slow => {}
 	}
 	let epoch = check_epoch();
-	if super::tune::home_check_unlocked() {
-		check_before_lock(base, size, epoch);
-	}
+	check_before_lock(base, size, epoch);
 	let mut g = super::lockstat::HOMES.lock(&HOMES);
 	let h = g
 		.iter_mut()
@@ -533,9 +527,7 @@ pub fn copy_in_pending(base: u64, size: u64) -> bool {
 			// A write-watched home not checked in this epoch: checked now
 			// (pages the CPU wrote become dirty and wait for the caller's
 			// in-order copy in).
-			if super::tune::home_check_unlocked() {
-				check_before_lock(base, size, epoch);
-			}
+			check_before_lock(base, size, epoch);
 			let mut g = super::lockstat::HOMES.lock(&HOMES);
 			let Some(h) = g
 				.iter_mut()
@@ -890,7 +882,7 @@ pub fn overlaps(base: u64, size: u64) -> bool {
 /// copied in at its first use.
 pub fn create(base: u64, size: u64) -> bool {
 	let (b, e) = (base & !0xFFF, (base + size).next_multiple_of(0x1000));
-	create_with(b, e - b, super::tune::homes_watch(), false, "")
+	create_with(b, e - b, true, false, "")
 }
 
 /// A home of exactly [b, b+n) (`watched`: checked for CPU writes, see

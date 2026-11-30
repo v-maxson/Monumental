@@ -140,31 +140,6 @@ fn sync_mode() -> bool {
 	*ON.get_or_init(|| std::env::var("DS_GPU_SYNC").ok().as_deref() == Some("1"))
 }
 
-/// Compute shaders whose dispatches are completed on the GPU right after
-/// they are recorded (`tune sync_cs`), as the console runs them shortly
-/// after its command processor reaches them: the title rewrites their
-/// inputs soon after issuing them. By default two one-group kernels of
-/// the level loads (in the base shader pack of 01.007.000) that turn
-/// 52-byte records into a 1.5 MB buffer: run later, with inputs the title
-/// had rewritten, they left World 8-3 in a different, dark state until the
-/// next boot (6 of 10 boots with `forward_copies`, 0 of 4 completed at
-/// once; FINDINGS.md 2026-10-14). `DS_SYNC_CS=<hex address>[,...]` replaces
-/// the list (empty: none); `tune race_checks` finds such inputs (changes
-/// with no CP or GPU writer).
-fn sync_cs(addr: u64) -> bool {
-	const DEFAULT: [u64; 2] = [0x10_089c_a600, 0x10_089d_0b00];
-	static SET: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
-	let s = SET.get_or_init(|| match std::env::var("DS_SYNC_CS") {
-		Ok(v) => v
-			.split(',')
-			.filter_map(|v| {
-				u64::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok()
-			})
-			.collect(),
-		Err(_) => DEFAULT.to_vec(),
-	});
-	!s.is_empty() && super::tune::sync_cs() && s.contains(&addr)
-}
 pub static SKIPPED: AtomicU64 = AtomicU64::new(0);
 pub static FLUSHES: AtomicU64 = AtomicU64::new(0);
 /// Completions waited for so the CP could read memory, by reason: CP reads
@@ -1350,13 +1325,11 @@ fn push_layout(
 /// Whether a pipeline of these stages gets a push descriptor layout: the
 /// switch on and all their descriptors within maxPushDescriptors.
 fn push_fits(stages: &[&Prepared]) -> bool {
-	super::tune::push_desc()
-		&& stages
-			.iter()
-			.flat_map(|p| descriptor_bindings(&p.tr.out))
-			.map(|b| binding_count(b.kind))
-			.sum::<u32>()
-			<= ctx().max_push
+	stages.iter()
+		.flat_map(|p| descriptor_bindings(&p.tr.out))
+		.map(|b| binding_count(b.kind))
+		.sum::<u32>()
+		<= ctx().max_push
 }
 
 /// Pipelines with push descriptor layouts are cached under keys of their
@@ -5135,11 +5108,10 @@ pub(crate) fn precompile_or_warm(
 /// Whether a compute pipeline of this translation gets a push descriptor
 /// layout (`push_fits` of its stage).
 fn push_fits_tr(tr: &super::shaders::Translated) -> bool {
-	super::tune::push_desc()
-		&& descriptor_bindings(&tr.out)
-			.map(|b| binding_count(b.kind))
-			.sum::<u32>()
-			<= ctx().max_push
+	descriptor_bindings(&tr.out)
+		.map(|b| binding_count(b.kind))
+		.sum::<u32>()
+		<= ctx().max_push
 }
 
 /// Creates the compute pipeline of a translation made from a shader object
@@ -6579,7 +6551,7 @@ static CPW_LAZY: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
 /// Lazy CP-write barriers apply here (front end 2).
 fn cpw_lazy_here() -> bool {
-	super::tune::cpw_lazy() && super::fe2::on()
+	super::fe2::on()
 }
 
 /// Status line of the lazy CP-write barriers ("" before any).
@@ -6590,10 +6562,7 @@ pub(super) fn cpw_lazy_line() -> String {
 	}
 	format!(
 		"    GPU-performed CP writes' barriers (`tune cpw_lazy` {}): {} before left out, {} after left open, {} recorded later for work touching an open one\n",
-		super::tune::cpw_lazy() as u8,
-		l[0],
-		l[1],
-		l[2]
+		true as u8, l[0], l[1], l[2]
 	)
 }
 
@@ -6634,8 +6603,7 @@ fn bind_descriptors(
 			if n == 0 {
 				return;
 			}
-			let partial = super::tune::push_partial()
-				&& !rebound
+			let partial = !rebound
 				&& state.cmd == cmd
 				&& state.layout == layout
 				&& state.descs.len() == n;
@@ -6803,7 +6771,7 @@ fn dispatch_barrier_diag() -> u64 {
 }
 
 fn lazy_barriers() -> bool {
-	super::tune::lazy_barriers()
+	true
 }
 
 /// Records prologue copies grouped by (source, destination) buffer.
@@ -7372,10 +7340,9 @@ fn submit_specs(mut specs: Vec<(u64, SubmitSpec)>) {
 		let copied_now = ctx().copy.as_ref().map_or(u64::MAX, |q| {
 			unsafe { ctx().device.get_semaphore_counter_value(q.copied) }.unwrap_or(0)
 		});
-		if super::tune::submit_fuse()
-			&& specs[i..j]
-				.iter()
-				.all(|(_, s)| s.lists.as_ref().is_some_and(|l| l.has_main()))
+		if specs[i..j]
+			.iter()
+			.all(|(_, s)| s.lists.as_ref().is_some_and(|l| l.has_main()))
 			&& specs[i + 1..j]
 				.iter()
 				.all(|(_, s)| s.xwait <= cdone_now && s.wait <= copied_now)
@@ -11808,25 +11775,13 @@ fn race_hash(base: u64, len: u64) -> u64 {
 	std::hash::Hasher::finish(&h)
 }
 
-/// Writes of batches not yet submitted, by executor (`tune race_checks`):
-/// all batches go to one device queue in submission order, so a binding
-/// that reads another queue's such writes runs before them.
-static OPEN_WRITES: Mutex<Option<HashMap<u64, (std::sync::Arc<str>, super::ranges::Ranges)>>> =
-	Mutex::new(None);
 /// Bindings that read another queue's unsubmitted writes, by (reading queue,
 /// writing queue, shader): count and an example.
 static OPEN_READS: Mutex<
 	Option<HashMap<(std::sync::Arc<str>, std::sync::Arc<str>, u64), (u64, String)>>,
 > = Mutex::new(None);
 static OPEN_READ_COUNT: AtomicU64 = AtomicU64::new(0);
-static OPEN_READS_LOGGED: AtomicU64 = AtomicU64::new(0);
 static RACE_IDS: AtomicU64 = AtomicU64::new(1);
-
-/// A queue's name without a parallel worker's suffix (the graphics queue's
-/// workers record chunks of its runs).
-fn queue_family(name: &str) -> &str {
-	name.split("-par").next().unwrap_or(name)
-}
 
 /// GPU writes of submitted batches, by 4 KiB page (`tune race_checks`):
 /// (batch, start, bytes); ranges over 1 MiB in a list of their own.
@@ -11837,30 +11792,6 @@ struct GpuWriteLog {
 }
 
 static RACE_GPU_WRITES: Mutex<Option<GpuWriteLog>> = Mutex::new(None);
-
-fn note_race_writes(seq: u64, writes: &super::ranges::Ranges) {
-	if writes.is_empty() {
-		return;
-	}
-	let mut g = RACE_GPU_WRITES.lock();
-	let l = g.get_or_insert_with(Default::default);
-	for (a, n) in writes.iter() {
-		if n > 1 << 20 {
-			if l.big.len() >= 4096 {
-				l.big.pop_front();
-			}
-			l.big.push_back((seq, a, n));
-			continue;
-		}
-		for p in a >> 12..=(a + n.max(1) - 1) >> 12 {
-			let v = l.pages.entry(p).or_default();
-			if v.len() >= 64 {
-				v.remove(0);
-			}
-			v.push((seq, a, n));
-		}
-	}
-}
 
 /// The latest batch whose GPU writes overlap [a, a + n).
 fn race_gpu_writer_range(a: u64, n: u64) -> Option<u64> {
@@ -12232,16 +12163,10 @@ fn push_batch(
 	// The submission thread submits in sequence order; inline only while
 	// nothing is queued for it (the order holds when the switch changes).
 	let mut sq = SUBMIT_Q.lock();
-	if super::tune::submit_thread() || !sq.is_empty() {
+	{
 		sq.push_back((seq, Box::new(submit)));
 		drop(sq);
 		SUBMIT_CV.notify_one();
-	} else {
-		drop(sq);
-		if let Some(s) = submit(seq) {
-			submit_specs(vec![(seq, s)]);
-		}
-		note_submitted(seq);
 	}
 	if fence != vk::Fence::null() {
 		let k = on_c as usize;
@@ -12493,15 +12418,9 @@ pub(crate) fn image_hazards(stages: &[&Prepared], v: &mut Vec<super::images::Ima
 		}
 	}
 	if !missed {
-		let pending = if super::tune::pending_set() {
-			super::images::pending_hit(v)
-		} else {
-			super::images::any_pending()
-				&& super::images::with(|im| {
-					im.clears_pending(v) || im.overwrites_pending(v)
-				})
-		} || super::images::block_copies_possible(v)
-			|| (super::tune::depth_views() && super::images::depth_copies_possible(v));
+		let pending = super::images::pending_hit(v)
+			|| super::images::block_copies_possible(v)
+			|| (super::images::depth_copies_possible(v));
 		return pending;
 	}
 	v.truncate(extra);
@@ -12533,7 +12452,7 @@ pub(crate) fn image_hazards(stages: &[&Prepared], v: &mut Vec<super::images::Ima
 		im.clears_pending(v)
 			|| im.overwrites_pending(v)
 			|| im.block_copies_possible(v)
-			|| (super::tune::depth_views() && im.depth_feed_possible(v))
+			|| (im.depth_feed_possible(v))
 	})
 }
 
@@ -12543,11 +12462,7 @@ pub(crate) fn image_hazards(stages: &[&Prepared], v: &mut Vec<super::images::Ima
 /// nothing (`resolve_overwrites` was 3% of the graphics command
 /// processor's busy samples, run 20261013-115322).
 fn pending_for(keys: &[super::images::ImageKey]) -> bool {
-	if super::tune::pending_set() {
-		super::images::pending_hit(keys)
-	} else {
-		super::images::any_pending()
-	}
+	super::images::pending_hit(keys)
 }
 
 /// Clear color of a DCC fast-clear code (gfx10: 00 -> 0000, 40 -> 0001,
@@ -14203,7 +14118,7 @@ thread_local! {
 }
 
 /// The command processor executes an indirect dispatch with the arguments it
-/// read (true) or is done with it (false).
+/// read true or is done with it false.
 pub fn set_cpu_indirect(on: bool) {
 	CPU_INDIRECT.with(|c| c.set(on));
 }
@@ -19228,9 +19143,7 @@ impl Exec {
 			s.cmd = if self.batch_c { s.ccmd } else { s.gcmd };
 			s.on_c = self.batch_c;
 			// (Its prologue on the compute queue too: `tune xq_pre_c`.)
-			s.pre_on_c = self.batch_c
-				&& s.cpre != vk::CommandBuffer::null()
-				&& super::tune::xq_pre_c();
+			s.pre_on_c = self.batch_c && s.cpre != vk::CommandBuffer::null();
 			s.pre = if s.pre_on_c { s.cpre } else { s.gpre };
 		}
 		// Deferred recording: this thread's commands for the batch's command
@@ -19886,10 +19799,7 @@ impl Exec {
 		if !super::resident::mirror_mode() {
 			super::resident::gpu_wrote(&writes);
 		}
-		if super::tune::race_checks() {
-			note_race_writes(seq, &writes);
-			self.clear_open_writes(None);
-		}
+
 		st.mark(8);
 		for (a, v, n) in std::mem::take(&mut self.pending_promises) {
 			super::cp::promise(seq, a, v, n, false, self.promise_view());
@@ -19952,9 +19862,7 @@ impl Exec {
 		self.gpu_writes_open = false;
 		self.checks.clear();
 		self.race_pending.clear();
-		if super::tune::race_checks() {
-			self.clear_open_writes(None);
-		}
+
 		self.pending.clear();
 		self.pending_log.clear();
 		self.pending_promises.clear();
@@ -20744,8 +20652,7 @@ impl Exec {
 			return None;
 		}
 		// (The end the full placement takes by the readability map, its R2 rule.)
-		if !(super::tune::r2()
-			&& (end - 1) >> 16 <= (base >> 16) + 64
+		if !((end - 1) >> 16 <= (base >> 16) + 64
 			&& crate::mem::rg_readable(base, size) == Some(true))
 		{
 			return None;
@@ -20881,7 +20788,7 @@ impl Exec {
 			// cannot be noted as current (the release review, 2026-11-19).)
 			let gens = memo_gens(base, size);
 			// The page memo: a range on pages this batch placed under the same key.
-			let pm = super::tune::lane() && watch_range().is_none();
+			let pm = watch_range().is_none();
 			if pm {
 				let stamp = self.pm_gen_for(ep, want, map_gen);
 				if let Some(hi) = self.page_memo_hit(base, size, written, stamp) {
@@ -21148,8 +21055,7 @@ impl Exec {
 		// one usable mapping lies inside the run `readable_span` gives (it
 		// reaches 64 mappings past the one holding `base`): its end, without
 		// the table's lock.)
-		let hi = if super::tune::r2()
-			&& (end - 1) >> 16 <= (base >> 16) + 64
+		let hi = if (end - 1) >> 16 <= (base >> 16) + 64
 			&& crate::mem::rg_readable(base, size) == Some(true)
 		{
 			let hi = end.next_multiple_of(PAGE);
@@ -21266,11 +21172,7 @@ impl Exec {
 		// frame again before the label (FINDINGS.md 2026-10-29): a small
 		// binding's such pages are uploaded as they are when the stretch
 		// runs, whatever the check found.
-		if self.past_grow
-			&& r.is_ok()
-			&& (hi - lo) / PAGE <= STRETCH_HOT_PAGES
-			&& super::tune::past_hot()
-		{
+		if self.past_grow && r.is_ok() && (hi - lo) / PAGE <= STRETCH_HOT_PAGES {
 			let mut hot = Vec::new();
 			super::fe2::hot_pages(lo, hi, &mut hot);
 			let own = |p: u64, up: &[(u64, u64)]| {
@@ -22663,7 +22565,6 @@ impl Exec {
 		// write the range.)
 		let on_copy = self.slots[self.cur].xpre != vk::CommandBuffer::null()
 			&& !self.deferred
-			&& super::tune::copy_queue()
 			&& INFLIGHT.latest(&r).is_none();
 		if on_copy {
 			self.xcopies.push((src, buf, region));
@@ -23523,7 +23424,7 @@ impl Exec {
 		// Writers that bound a video-memory home left their data there: it
 		// is written back before the flush the reload waits for (guest memory
 		// is what the reload reads).
-		if super::homes::any() && super::tune::image_homes() {
+		if super::homes::any() {
 			let spans = super::images::with(|im| im.overwritten_spans(keys));
 			if super::homes::any_stale(&spans) {
 				super::homes::IMAGE_STALE[1].fetch_add(1, Ordering::Relaxed);
@@ -23681,10 +23582,7 @@ impl Exec {
 	/// depth aspect cannot be the destination of an image copy from a color
 	/// format), in bands of rows when the plane is larger than the buffer.
 	pub(crate) fn sync_depth_views(&mut self, keys: &[super::images::ImageKey]) {
-		if keys.is_empty()
-			|| !super::tune::depth_views()
-			|| !super::images::depth_copies_possible(keys)
-		{
+		if keys.is_empty() || !super::images::depth_copies_possible(keys) {
 			return;
 		}
 		if self.deferred {
@@ -24250,10 +24148,7 @@ impl Exec {
 				// Once per batch: while its pending
 				// writes cover the range, no page inside it is found clean
 				// again (`sync_for_reads` checks them first).
-				if !super::tune::lane() {
-					self.clean_pages.fill(u64::MAX);
-					return;
-				}
+
 				if self.clean_big == (a, n, self.batch_count) {
 					continue;
 				}
@@ -24278,9 +24173,6 @@ impl Exec {
 	/// `sync_for` of a stage's reads (`tune skip_read_waits`: none, a timing
 	/// diagnosis with wrong results).
 	pub(super) fn sync_for_stage(&mut self, reads: &[(u64, u64)], why: usize) -> bool {
-		if super::tune::skip_read_waits() {
-			return false;
-		}
 		if !laps() {
 			return self.sync_for(reads, why);
 		}
@@ -24297,12 +24189,7 @@ impl Exec {
 	/// run: it cost ~0.75-0.9 us a stage, every one of its steps paid even when all was clean.
 	#[inline]
 	fn sync_quick(&self, reads: &[(u64, u64)]) -> bool {
-		if !super::tune::lane()
-			|| !super::tune::clean_pages()
-			|| !self.run_writes.is_empty()
-			|| self.held_run_writes.is_some()
-			|| sync_hooks_on()
-			|| super::tune::get_trace_sync()
+		if !self.run_writes.is_empty() || self.held_run_writes.is_some() || sync_hooks_on()
 		{
 			return false;
 		}
@@ -24426,7 +24313,7 @@ impl Exec {
 			.is_some_and(|v| v == "1" || self.name.contains(v));
 		// `tune trace_sync <n>`: the next n waits (one is taken only when
 		// the read waited: forwarded copies spare many that would).
-		let live = super::tune::get_trace_sync() && self.would_wait(reads);
+		let live = false;
 		let trace = (traced_here && TRACED.load(Ordering::Relaxed) < 400) || live;
 		sync_part(1, &mut tp);
 		self.sync_t = tp;
@@ -24607,13 +24494,13 @@ impl Exec {
 		// skip the checks; the others are checked as before.
 		let mut dirty = std::mem::take(&mut self.dirty_reads);
 		dirty.clear();
-		let reads: &[(u64, u64)] = if super::tune::clean_pages() {
+		let reads: &[(u64, u64)] = {
 			// (This executor's own writes drop their pages from the memo as they are
 			// noted, `clean_evict`; stale homes empty it, and
 			// any queue's writes in flight do too, or
 			// with `tune lane` only the entries of the regions they touch,
 			// `RangeLog::regions`.)
-			let by_region = super::tune::lane();
+			let by_region = true;
 			let tag = [
 				0,
 				if by_region {
@@ -24746,8 +24633,6 @@ impl Exec {
 				);
 			}
 			&dirty
-		} else {
-			reads
 		};
 		sync_part(3, &mut tp);
 		if reads.is_empty() {
@@ -24914,9 +24799,7 @@ impl Exec {
 		super::precache::invalidate_gpu(a, n);
 		super::forward::written(a, n);
 		crate::engine::note(crate::engine::C_GPU_WRITE, a, n);
-		if super::tune::race_checks() {
-			self.note_open_write(a, n);
-		}
+
 		self.pending.insert(a, n);
 		self.note_since(a, n);
 		self.own_gen += 1;
@@ -25078,8 +24961,7 @@ impl Exec {
 			if waited {
 				SCATTER_SITES[3].fetch_add(1, Ordering::Relaxed);
 			}
-			if super::tune::fe2_cpw_close() || (waited && super::tune::fe2_cpw_waited())
-			{
+			if waited {
 				SCATTER_SITES[4].fetch_add(1, Ordering::Relaxed);
 				if cpw_census_on() {
 					cpw_census_note(a, end_of_pipe, false, &self.name);
@@ -25209,7 +25091,7 @@ impl Exec {
 					.get_or_insert_with(HashMap::new)
 					.insert(a & !7, self.submit_request.clone());
 				// Another queue already blocks on it: submit at the next packet.
-				if super::tune::label_early() && super::cp::waited_now(a) {
+				if super::cp::waited_now(a) {
 					self.submit_request.store(true, Ordering::SeqCst);
 					LABEL_EARLY.fetch_add(1, Ordering::Relaxed);
 				}
@@ -25931,85 +25813,10 @@ impl Exec {
 	/// A GPU write of [a, a + n) recorded in this batch (`since_barrier`).
 	fn note_since(&mut self, a: u64, n: u64) {
 		if let Some(v) = self.since_barrier.as_mut() {
-			if v.len()
-				< if super::tune::race_checks() {
-					4096
-				} else if unordered_diag() {
-					65536
-				} else {
-					SINCE_MAX
-				} {
+			if v.len() < if unordered_diag() { 65536 } else { SINCE_MAX } {
 				v.push((a, n));
 			} else {
 				self.since_barrier = None;
-			}
-		}
-	}
-
-	/// Diagnosis (`tune race_checks`): this executor's batch being recorded
-	/// writes [a, a + n) (`OPEN_WRITES`).
-	fn note_open_write(&self, a: u64, n: u64) {
-		let mut g = OPEN_WRITES.lock();
-		g.get_or_insert_with(HashMap::new)
-			.entry(self.race_id)
-			.or_insert_with(|| (self.race_name.clone(), Default::default()))
-			.1
-			.insert(a, n);
-	}
-
-	/// Diagnosis: a binding of `shader` reads [a, a + n); counted when another
-	/// queue's batch not yet submitted writes there (`OPEN_READS`).
-	fn note_open_read(&self, shader: u64, a: u64, n: u64) {
-		let g = OPEN_WRITES.lock();
-		let Some(m) = g.as_ref() else { return };
-		let mine = queue_family(&self.race_name);
-		for (id, (q, r)) in m {
-			if *id == self.race_id || queue_family(q) == mine || !r.overlaps(a, n) {
-				continue;
-			}
-			OPEN_READ_COUNT.fetch_add(1, Ordering::Relaxed);
-			let hit: Vec<String> = r
-				.intersect(a, n)
-				.into_iter()
-				.take(3)
-				.map(|(b, k)| format!("{b:#x}+{k:#x}"))
-				.collect();
-			let mut o = OPEN_READS.lock();
-			let e = o
-				.get_or_insert_with(HashMap::new)
-				.entry((self.race_name.clone(), q.clone(), shader))
-				.or_insert_with(|| {
-					(
-						0,
-						format!(
-							"binds {a:#x}+{n:#x}, written {} (flip {})",
-							hit.join(" "),
-							super::FRAMES.load(Ordering::Relaxed)
-						),
-					)
-				});
-			e.0 += 1;
-			if e.0 == 1 && OPEN_READS_LOGGED.fetch_add(1, Ordering::Relaxed) < 40 {
-				crate::info!(
-					"gpu: race check: {} shader {shader:#x} binds {a:#x}+{n:#x}, which {q}'s batch not yet submitted writes ({})",
-					self.race_name,
-					hit.join(" ")
-				);
-			}
-		}
-	}
-
-	/// Diagnosis: this executor's writes went to the device (or were dropped).
-	fn clear_open_writes(&self, which: Option<&super::ranges::Ranges>) {
-		let mut g = OPEN_WRITES.lock();
-		if let Some(e) = g.as_mut().and_then(|m| m.get_mut(&self.race_id)) {
-			match which {
-				Some(w) => {
-					for (a, n) in w.iter() {
-						e.1.remove(a, n);
-					}
-				}
-				None => e.1.clear(),
 			}
 		}
 	}
@@ -26108,62 +25915,6 @@ impl Exec {
 		}
 	}
 
-	/// Diagnosis (`tune race_checks`): counts the in-place bindings of the
-	/// command about to be recorded that this batch's GPU work wrote since
-	/// its last full barrier (`UNORDERED`; the first 60 read-only ones are
-	/// logged).
-	fn note_unordered(&self, bounds: &[Bound], shaders: &[u64], draw: bool) {
-		if self.since_barrier.is_none() {
-			UNORDERED[5].fetch_add(1, Ordering::Relaxed);
-			return;
-		}
-		for (b, &sh) in bounds.iter().zip(shaders) {
-			for &(a, n, kind) in &b.in_place {
-				if !self.written_since_barrier(a, n) {
-					continue;
-				}
-				let written = kind & 1 != 0;
-				let k = if written { 2 } else { 0 } + if draw { 0 } else { 1 };
-				UNORDERED[k].fetch_add(1, Ordering::Relaxed);
-				if written || draw {
-					continue;
-				}
-				if kind & 2 != 0 {
-					UNORDERED[6].fetch_add(1, Ordering::Relaxed);
-				} else if kind & 4 != 0 {
-					UNORDERED[7].fetch_add(1, Ordering::Relaxed);
-				}
-				let mut g = UNORDERED_BY.lock();
-				let e = g
-					.get_or_insert_with(HashMap::new)
-					.entry((sh, kind))
-					.or_insert_with(|| {
-						let w: Vec<String> = self
-							.since_barrier
-							.iter()
-							.flatten()
-							.filter(|&&(w, m)| w < a + n && a < w + m)
-							.take(4)
-							.map(|(w, m)| format!("{w:#x}+{m:#x}"))
-							.collect();
-						(
-							0,
-							format!(
-								"binds {a:#x}+{n:#x}, written {} (last shaders {:x?}, {})",
-								w.join(" "),
-								&self.batch_shaders[self
-									.batch_shaders
-									.len()
-									.saturating_sub(3)..],
-								self.name
-							),
-						)
-					});
-				e.0 += 1;
-			}
-		}
-	}
-
 	/// What the batch being recorded writes (a parallel run's planning).
 	pub fn unsubmitted_writes(&self) -> super::ranges::Ranges {
 		if self.recording {
@@ -26212,7 +25963,7 @@ impl Exec {
 		// Its forwarded copies stay its own until the stretch commits (the
 		// run's workers record earlier commands meanwhile: `tune
 		// forward_held`).
-		if super::tune::forward_held() && self.name == "gpu-gfx" {
+		if self.name == "gpu-gfx" {
 			super::forward::hold_begin();
 		}
 	}
@@ -26253,7 +26004,7 @@ impl Exec {
 		let t = std::time::Instant::now();
 		let (mut stale, mut checked) = (false, 0u64);
 		// (`tune past_repair`: every stale run, for `past_repair`.)
-		let all = super::tune::past_repair();
+		let all = true;
 		let mut runs: Vec<(u64, u64)> = Vec::new();
 		let mut failed = false;
 		let mut i = 0;
@@ -26767,7 +26518,7 @@ impl Exec {
 	/// Its notes of a buffer fill of `v` over [base, base+len) recorded in
 	/// place; the GPU-owned images a zero fill clears (`zero_filled`).
 	fn held_fill(&mut self, base: u64, len: u64, v: u32) -> Vec<(vk::Image, vk::Format)> {
-		let zero = v == 0 && super::tune::zero_fill_clears();
+		let zero = v == 0;
 		let r = [(base, len)];
 		let (clears, over, zeroed) = super::images::with(|im| {
 			let (c, o) = im.notes_for(
@@ -27064,10 +26815,7 @@ impl Exec {
 			if !super::resident::mirror_mode() {
 				super::resident::gpu_wrote(&b.writes);
 			}
-			if super::tune::race_checks() {
-				note_race_writes(seq, &b.writes);
-				self.clear_open_writes(Some(&b.writes));
-			}
+
 			super::precache::invalidate_ranges_except(&b.writes, &b.kept);
 			self.inflight.insert_all(seq, &b.writes);
 			// (After its writes are noted, as `submit_for` does.)
@@ -27145,9 +26893,7 @@ impl Exec {
 	/// their slots are reset for reuse.
 	pub fn discard_closed(&mut self) {
 		let c = ctx();
-		if super::tune::race_checks() {
-			self.clear_open_writes(None);
-		}
+
 		for b in std::mem::take(&mut self.closed) {
 			super::forward::drop_checks(&b.forward_ids);
 			super::forward::drop_entries(&b.forward_ids);
@@ -27334,8 +27080,7 @@ impl Exec {
 						// checked live), not 256 MiB (FINDINGS.md
 						// 2026-11-09
 						// night: the vista x1.023, the swamp level).
-						if !sized_by && size > 0 && super::tune::unb_bound()
-						{
+						if !sized_by && size > 0 {
 							use crate::engine as en;
 							match en::record_extent(base) {
 								Some(e) if e - base < size => {
@@ -27433,7 +27178,6 @@ impl Exec {
 							size = size.min(n.next_multiple_of(16));
 						}
 						let mut tiny = if (tiny_ok
-							&& super::tune::copy_snap()
 							&& super::forward::is_copy_hash(
 								p.code_hash,
 							))
@@ -27696,7 +27440,6 @@ impl Exec {
 							&& resident.is_none()
 							&& home.is_none()
 							&& data_load
-							&& super::tune::data_snapshots()
 						{
 							self.snapshot_exact(base, size)
 						} else {
@@ -27721,7 +27464,6 @@ impl Exec {
 							&& snap.is_none()
 							&& mirrored.is_none()
 							&& home.is_none()
-							&& (!allow_shadow || super::tune::pre_cs())
 						{
 							self.pre_copy(base, size)
 						} else {
@@ -27732,70 +27474,7 @@ impl Exec {
 						}
 						BindClock::mark(&mut clk, 5);
 						// Diagnosis: ranges read when the batch executes.
-						if read_only
-							&& super::tune::race_checks()
-							&& size <= 1 << 28
-						{
-							self.note_open_read(p.addr, base, size);
-						}
-						if read_only
-							&& (snap.is_none() || pre.is_some())
-							&& size <= super::tune::race_max()
-							&& size % 4 == 0
-							&& super::tune::race_checks()
-							&& !self.pending.overlaps(base, size)
-							&& super::cp::guest_readable(base, size)
-						{
-							let r = [(base, size)];
-							let mut why =
-								if CP_WRITES.latest(&r).is_some() {
-									1
-								} else {
-									0
-								} | if INFLIGHT.latest(&r).is_some()
-								{
-									2
-								} else {
-									0
-								} | if data_load { 0 } else { 4 };
-							why |= 16 << if home.is_some() {
-								3
-							} else if pre.is_some() {
-								2
-							} else if mirrored.is_some() {
-								1
-							} else {
-								0
-							};
-							let (words, hash) = if size <= 4096 {
-								(
-									(0..size / 4)
-										.map(|j| unsafe {
-											std::ptr::read_volatile((base + 4 * j) as *const u32)
-										})
-										.collect(),
-									0,
-								)
-							} else {
-								(Vec::new(), race_hash(base, size))
-							};
-							let cpw = super::cp::CPW_SEQ
-								.load(Ordering::Acquire);
-							self.race_pending.push(RaceCheck {
-								seq: 0,
-								shader: p.addr,
-								base,
-								words,
-								len: size,
-								hash,
-								queue: self.race_name.clone(),
-								flip: super::FRAMES
-									.load(Ordering::Relaxed),
-								why,
-								cpw,
-								cpw_submit: 0,
-							});
-						}
+
 						let snap = snap.or(pre);
 						let mut span = if size > 0
 							&& mirrored.is_none()
@@ -27833,31 +27512,7 @@ impl Exec {
 							}
 						}
 						BindClock::mark(&mut clk, 6);
-						if super::tune::race_checks()
-							&& size > 0
-							&& snap.is_none()
-							&& mirrored.is_none()
-							&& (home.is_some() || span.is_some())
-						{
-							let unbounded = matches!(
-								*res_i,
-								Resolved::Global(_, None)
-							);
-							let kind =
-								if found.tr.plan.resources[i]
-									.written
-								{
-									1
-								} else {
-									0
-								} | if data_load { 2 } else { 0 }
-									| if unbounded {
-										4
-									} else {
-										0
-									};
-							bound.in_place.push((base, size, kind));
-						}
+
 						if tiny.is_some() {
 							TINY_BOUND.fetch_add(1, Ordering::Relaxed);
 						}
@@ -28025,7 +27680,7 @@ impl Exec {
 										.tr
 										.plan
 										.resources[i];
-									let all_scratch = res.written && range <= SCRATCH_BYTES && super::tune::scratch_all();
+									let all_scratch = false;
 									let want = !all_scratch && allow_shadow && shadow_writes() && res.written && range <= super::tune::shadow_max() && (res.atomic || range >= shadow_min());
 									let window = (
 										base - bias,
@@ -28084,7 +27739,7 @@ impl Exec {
                                         placement = Placement::Shadow;
                                         info = vk::DescriptorBufferInfo { buffer: self.shadow(), offset: s_off, range };
                                         SHADOWED.fetch_add(1, Ordering::Relaxed);
-                                    } else if all_scratch || (res.written && range > super::tune::shadow_max() && range <= SCRATCH_BYTES && super::tune::scratch_writes()) {
+                                    } else if all_scratch || (res.written && range > super::tune::shadow_max() && range <= SCRATCH_BYTES && false) {
                                         if let Some(sb) = scratch_buffer() {
                                             placement = Placement::Scratch;
                                             info = vk::DescriptorBufferInfo { buffer: sb, offset: 0, range };
@@ -28962,7 +28617,7 @@ impl Exec {
 				SKIPPED.fetch_add(1, Ordering::Relaxed);
 				self.report(e);
 			}
-		} else if sync_mode() || (!self.deferred && sync_cs(cs_addr(cp))) {
+		} else if sync_mode() {
 			self.flush();
 			if DEVICE_LOST.load(Ordering::Relaxed) {
 				let cs = ((cp.reg(Space::Sh, 0x20C) as u64)
@@ -29344,7 +28999,6 @@ impl Exec {
 		if (!self.cpw_open.is_empty() && !cpw_lazy_here())
 			|| self.barrier_wanted
 			|| !self.resident.is_empty()
-			|| super::tune::race_checks()
 			|| verify::enabled()
 			|| profiling()
 			|| !super::fe2::on()
@@ -29555,7 +29209,6 @@ impl Exec {
 		if (!self.cpw_open.is_empty() && !cpw_lazy_here())
 			|| self.barrier_wanted
 			|| !self.resident.is_empty()
-			|| super::tune::race_checks()
 			|| verify::enabled()
 			|| profiling()
 			|| !super::fe2::on()
@@ -29713,8 +29366,7 @@ impl Exec {
 		// The run's writes (this command's written resources are its first command's), as
 		// `dispatch_inner` notes them for a command it appends.
 		let gens = note_gens();
-		let repeat = super::tune::lean_notes()
-			&& !j.writes.is_empty()
+		let repeat = !j.writes.is_empty()
 			&& self.last_notes.2 == gens
 			&& self.last_notes.0 == j.writes
 			&& self.last_notes.1 == j.sized;
@@ -29892,7 +29544,6 @@ impl Exec {
 	/// self-checks, or arguments readable now); the caller reads them.
 	pub fn dispatch_gpu_indirect(&mut self, cp: &Cp, args: u64, initiator: u32) -> bool {
 		if DEVICE_LOST.load(Ordering::Relaxed)
-			|| !super::tune::gpu_indirect()
 			|| initiator & (1 << 5) != 0
 			|| verify::enabled()
 		{
@@ -30610,13 +30261,11 @@ impl Exec {
 		// program order still: its copies forward as before. As buffer
 		// updates, `tune copy_update`, they were level under front end 2 and
 		// had corrupted meshes during loads: removed on 2026-11-01.)
-		let forward_here = super::tune::forward_copies()
-			&& (!self.deferred
-				|| self.past_grow
-				|| (self.past && super::forward::held()))
-			&& indirect.is_none()
-			&& self.name == "gpu-gfx"
-			&& !super::resident::mirror_mode();
+		let forward_here =
+			(!self.deferred || self.past_grow || (self.past && super::forward::held()))
+				&& indirect.is_none()
+				&& self.name == "gpu-gfx"
+				&& !super::resident::mirror_mode();
 		// Diagnosis (`DS_FE2_CHECK_COPIES=1`): a copy kernel's dispatch on a
 		// queue whose copies are not forwarded (compute queues, the graphics
 		// queue's workers) is checked once its batch completed against the
@@ -30672,13 +30321,11 @@ impl Exec {
 		let plain = indirect.is_none()
 			&& cp.reg(Space::Sh, 0x207) >> 16 == 0
 			&& (0x204..0x207).all(|r| cp.reg(Space::Sh, r) == 0);
-		if !plain && super::tune::fill_dma() && verify::fill_value(&p).is_some() {
+		if !plain && verify::fill_value(&p).is_some() {
 			static ONCE: std::sync::Once = std::sync::Once::new();
 			ONCE.call_once(|| crate::info!("gpu[{}]: fill kernel cs {:#x} stays a dispatch: indirect {}, COMPUTE_NUM_THREAD_X {:#x}, start {:?}", self.name, p.addr, indirect.is_some(), cp.reg(Space::Sh, 0x207), [cp.reg(Space::Sh, 0x204), cp.reg(Space::Sh, 0x205), cp.reg(Space::Sh, 0x206)]));
 		}
-		if plain && (super::tune::fill_dma() || super::fe2::on())
-			&& !super::resident::mirror_mode()
-		{
+		if plain && !super::resident::mirror_mode() {
 			if let Some((base, len, v)) =
 				verify::full_fill(&p, groups, local, threads_x)
 			{
@@ -30686,12 +30333,8 @@ impl Exec {
 				// stores nothing into their guest memory (`tune fill_skip`).
 				let skip = v == 0
 					&& len >= FILL_SKIP_MIN
-					&& super::tune::zero_fill_clears()
 					&& !super::homes::overlaps(base, len)
-					&& ((super::tune::fill_skip()
-						&& super::images::with(|im| {
-							im.fill_covered(base, len)
-						}))
+					&& ((super::images::with(|im| im.fill_covered(base, len)))
 						|| super::tune::skip_copies() & 8 != 0);
 				if skip {
 					self.flush_resident(Some(&[(base, len)]))?;
@@ -30738,8 +30381,6 @@ impl Exec {
 				let parts = if !skip
 					&& v == 0
 					&& len >= FILL_SKIP_MIN
-					&& super::tune::zero_fill_clears()
-					&& super::tune::fill_partial()
 					&& super::fe2::on()
 				{
 					let covered = super::images::with(|im| {
@@ -30785,9 +30426,7 @@ impl Exec {
 								base,
 								len,
 							);
-							let z = if v == 0
-								&& super::tune::zero_fill_clears()
-							{
+							let z = if v == 0 {
 								im.zero_filled(base, len)
 							} else {
 								im.note_overwrites(&[(base, len)]);
@@ -30950,8 +30589,7 @@ impl Exec {
 		// themselves move none of these generations: read before them, a
 		// change by another thread while they run makes the next one note.
 		let gens = note_gens();
-		let repeat = super::tune::lean_notes()
-			&& fill.is_none()
+		let repeat = fill.is_none()
 			&& !writes_here.is_empty()
 			&& self.last_notes.2 == gens
 			&& self.last_notes.0 == writes_here
@@ -31062,9 +30700,7 @@ impl Exec {
 			ARGS_WAR_BARRIERS.fetch_add(1, Ordering::Relaxed);
 			self.barrier();
 		}
-		if super::tune::race_checks() {
-			self.note_unordered(std::slice::from_ref(&bound), &[p.addr], false);
-		}
+
 		stamp(0);
 		let fresh: Vec<Shadow> = bound
 			.shadows
@@ -31126,7 +30762,7 @@ impl Exec {
 			// prologue runs before the batch's work, so the copies see guest
 			// memory as they would here, and no barrier stops the GPU in the
 			// middle of the batch.
-			let why = if !super::tune::shadow_pre() || !shadow_merge() {
+			let why = if !shadow_merge() {
 				2
 			} else if self.deferred {
 				3
@@ -31534,8 +31170,7 @@ impl Exec {
 			let ring_ptr = self.slots[self.cur].rings[which].map(|r| r.1);
 			unsafe {
 				let cmd = self.cmd();
-				let rebound = !super::tune::lean_cmd()
-					|| self.dyncache.cs_pipeline != pipeline;
+				let rebound = self.dyncache.cs_pipeline != pipeline;
 				if rebound {
 					note_vk(VK_CS_PIPELINES);
 					c.device.cmd_bind_pipeline(
@@ -31694,12 +31329,21 @@ impl Exec {
 						BATCHED[2].fetch_add(1, Ordering::Relaxed);
 						if let Some((buffer, offset)) = args {
 							let a = indirect.unwrap_or(0);
-							if super::tune::skip_barriers() & 2 == 0 && (!super::tune::exact_indirect() || self.written_since_barrier(a, 12)) {
-                                self.barrier();
-                                INDIRECT_BARRIERS[0].fetch_add(1, Ordering::Relaxed);
-                            } else {
-                                INDIRECT_BARRIERS[1].fetch_add(1, Ordering::Relaxed);
-                            }
+							if super::tune::skip_barriers() & 2 == 0
+								&& (self.written_since_barrier(
+									a, 12,
+								)) {
+								self.barrier();
+								INDIRECT_BARRIERS[0].fetch_add(
+									1,
+									Ordering::Relaxed,
+								);
+							} else {
+								INDIRECT_BARRIERS[1].fetch_add(
+									1,
+									Ordering::Relaxed,
+								);
+							}
 							c.device.cmd_dispatch_indirect(
 								self.cmd(),
 								buffer,
@@ -31728,8 +31372,7 @@ impl Exec {
 		if !batched {
 			unsafe {
 				let cmd = self.cmd();
-				let rebound = !super::tune::lean_cmd()
-					|| self.dyncache.cs_pipeline != pipeline;
+				let rebound = self.dyncache.cs_pipeline != pipeline;
 				if rebound {
 					note_vk(VK_CS_PIPELINES);
 					c.device.cmd_bind_pipeline(
@@ -31757,8 +31400,7 @@ impl Exec {
 					// before this one starts).
 					let a = indirect.unwrap_or(0);
 					if super::tune::skip_barriers() & 2 == 0
-						&& (!super::tune::exact_indirect()
-							|| self.written_since_barrier(a, 12))
+						&& (self.written_since_barrier(a, 12))
 					{
 						self.barrier();
 						INDIRECT_BARRIERS[0]
@@ -31854,7 +31496,7 @@ impl Exec {
 				a.guest < b.guest + b.range && b.guest < a.guest + a.range
 			})
 		});
-		if aliased || !super::tune::shadow_keep() {
+		if aliased {
 			self.flush_resident(None)?;
 		}
 		if lazy_barriers() {
@@ -31869,9 +31511,7 @@ impl Exec {
 			self.clean_evict(writes_here.iter().copied());
 			for &(b, n) in &writes_here {
 				super::forward::written(b, n);
-				if super::tune::race_checks() {
-					self.note_open_write(b, n);
-				}
+
 				self.pending.insert(b, n);
 				self.note_since(b, n);
 				if verify::enabled() {

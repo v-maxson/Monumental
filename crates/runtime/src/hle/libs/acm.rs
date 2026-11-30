@@ -285,7 +285,7 @@ fn half(h: u16) -> f32 {
 
 /// The reverb computed (`tune acm_reverb`, default on).
 fn reverb_on() -> bool {
-	crate::gpu::tune::acm_reverb()
+	true
 }
 
 /// Computes a convolution job (builder arguments after the batch: convolver
