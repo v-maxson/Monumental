@@ -17,6 +17,10 @@
   sessions, which stayed until a restart: the shaders the list holds are made ready when a
   level loads, as those of your earlier sessions are, instead of at their first draw, which
   was left out meanwhile.
+- Nothing is left out of a frame any more while its shader is made: a draw or effect whose
+  shader is not ready waits for it (a short stutter) instead of being skipped, which could leave
+  wrong colours or glowing patches until a level was reloaded. Shaders your preparation or earlier
+  sessions made are ready in milliseconds.
 - The executable the Game page calls tested is the one Monumental is tested with.
 - A benchmark (`monumental.exe --prepare-play bench`) plays a fixed route and reports frame
   times, load times and memory.

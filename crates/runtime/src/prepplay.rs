@@ -177,6 +177,9 @@ pub const EXIT_UNWRITABLE: i32 = 16;
 /// by its part's fifth level, its allocations refused and the part hung), and how many levels a
 /// card holds depends on it and on the other programs beside the game.
 pub const EXIT_CONTINUE: i32 = 17;
+/// The benchmark played to its end, but GPU work was left out of its frames (`bench::left_out`:
+/// the report's Rendering line and the log say which).
+pub const EXIT_INCOMPLETE: i32 = 18;
 /// The progress file and the driver's last text for it (`Play::write_progress`).
 static PROGRESS: std::sync::Mutex<Option<(PathBuf, String)>> = std::sync::Mutex::new(None);
 
@@ -688,7 +691,12 @@ pub fn start() {
                 }
                 p.done();
                 crate::info!("prepare-play: stage {} played to its end in {:.0} s", stage.name(), p.t0.elapsed().as_secs_f64());
-                0
+                if stage == Stage::Bench && !crate::bench::left_out().is_empty() {
+                    crate::error!("prepare-play: the benchmark's frames were incomplete: {:?}", crate::bench::left_out());
+                    EXIT_INCOMPLETE
+                } else {
+                    0
+                }
             }
             Err(End::Stopped) => {
                 crate::info!("prepare-play: stopped (the launcher's stop file) after {:.0} s", p.t0.elapsed().as_secs_f64());
@@ -1133,7 +1141,7 @@ impl Play {
 		let idle = crate::gpu::exec::draw::async_gfx_idle;
 		let mut t = Instant::now();
 		let (mut made, mut moved, mut shown) =
-			(s[3].load(Relaxed), Instant::now(), Instant::now());
+			(s[2].load(Relaxed), Instant::now(), Instant::now());
 		let mut tick = Instant::now();
 		while !idle() && self.check_stop().is_ok() {
 			// (A gap of over 10 s: the PC slept or the process was held; the waits
@@ -1145,7 +1153,7 @@ impl Play {
 				(t, moved) = (now, now);
 			}
 			tick = now;
-			let m = s[3].load(Relaxed);
+			let m = s[2].load(Relaxed);
 			if m != made {
 				(made, moved) = (m, Instant::now());
 			}
@@ -1162,9 +1170,9 @@ impl Play {
 		}
 		crate::info!(
 			"prepare-play: {} graphics pipelines queued, {} made, {} failed; the workers {} ({:.0} s waited)",
-			s[1].load(Relaxed),
-			s[3].load(Relaxed),
-			s[7].load(Relaxed),
+			s[0].load(Relaxed),
+			s[2].load(Relaxed),
+			s[6].load(Relaxed),
 			if idle() { "idle" } else { "still busy" },
 			t.elapsed().as_secs_f64()
 		);
@@ -1642,7 +1650,7 @@ impl Play {
 		crate::info!(
 			"prepare-play: at {at} ({:.0} s): {} graphics pipelines queued for the background, {} graphics and {} compute pipelines missing at their first use ({:.0} s of compute creating or waiting); the background list: {} of {} items made ({} held by the store already); {}",
 			self.t0.elapsed().as_secs_f64(),
-			draw::ASYNC_GFX_STATS[1].load(Relaxed),
+			draw::ASYNC_GFX_STATS[0].load(Relaxed),
 			draw::GFX_FIRST_USES[0].load(Relaxed),
 			FIRST_USES[0].load(Relaxed),
 			FIRST_USES[1].load(Relaxed) as f64 / 1e9,

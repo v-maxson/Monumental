@@ -338,6 +338,42 @@ fn gb(b: u64) -> f64 {
 	b as f64 / (1u64 << 30) as f64
 }
 
+/// The GPU work this session did not do, by kind (empty: every frame was complete).
+pub fn left_out() -> Vec<(&'static str, u64)> {
+	use crate::gpu::{exec, images};
+	[
+		("draws left out", exec::draw::DRAW_SKIPPED.load(Relaxed)),
+		(
+			"draws of absurd size dropped",
+			exec::draw::ABSURD_DROPPED.load(Relaxed),
+		),
+		("dispatches left out", exec::SKIPPED.load(Relaxed)),
+		(
+			"shader invocations stopped by the loop watchdog",
+			exec::WATCHDOG_STOPS.load(Relaxed),
+		),
+		("images not made", images::IMAGE_FAILS.load(Relaxed)),
+		(
+			"mirror placements bound as zeros",
+			images::ZERO_PLACEMENTS.load(Relaxed),
+		),
+	]
+	.into_iter()
+	.filter(|&(_, n)| n > 0)
+	.collect()
+}
+
+fn rendering_line(left: &[(&str, u64)]) -> String {
+	if left.is_empty() {
+		return "\nRendering: complete (nothing left out)\n".into();
+	}
+	let parts: Vec<String> = left.iter().map(|(what, n)| format!("{n} {what}")).collect();
+	format!(
+		"\nRendering: INCOMPLETE: {} (the log says which and why)\n",
+		parts.join(", ")
+	)
+}
+
 /// Stops recording and writes the report beside `<user>\benchmarks`; its path.
 pub fn report(
 	marks: &Marks,
@@ -440,6 +476,7 @@ pub fn report(
 		));
 	}
 	txt.push_str(&maps_report(&marks.maps));
+	txt.push_str(&rendering_line(&left_out()));
 	std::fs::create_dir_all(dir)?;
 	let path = dir.join(format!("{}.txt", crate::utc_stamp()));
 	std::fs::write(&path, &txt)?;
@@ -466,6 +503,16 @@ mod tests {
 			.collect();
 		let r = super::maps_report(&maps);
 		assert!(r.contains("rises 3.00 MB per live pipeline"), "{r}");
+	}
+
+	#[test]
+	fn rendering_verdict() {
+		assert!(super::rendering_line(&[]).contains("Rendering: complete"));
+		let r = super::rendering_line(&[("draws left out", 3), ("images not made", 1)]);
+		assert!(
+			r.contains("INCOMPLETE: 3 draws left out, 1 images not made"),
+			"{r}"
+		);
 	}
 
 	#[test]

@@ -20,12 +20,9 @@
 //! compile: execution prepares its stages itself.
 //!
 //! (Graphics pipelines the same way, `tune compile_gfx`, saw too little in
-//! their scans: removed on 2026-11-01.) Since 2026-11-19 a draw that waits for its
-//! missing pipeline (one that writes memory, clears depth or stencil, or draws into a target
-//! not drawn lately: the rest are left out while theirs is made in the background) scans the
-//! commands after it (`Cp::prefetch_gfx`): their draws' stages are prepared here and their
-//! pipelines queued for the background graphics workers (`submit_draws`, `DS_GFX_AHEAD=0`
-//! off).
+//! their scans: removed on 2026-11-01.) A draw whose pipeline is missing scans the commands
+//! after it while it waits (`Cp::prefetch_gfx`): their draws' stages are prepared here and their
+//! pipelines queued for the background graphics workers (`submit_draws`, `DS_GFX_AHEAD=0` off).
 
 use super::ahead::Slot;
 use super::shaders::{self, Prepared, RegRead, StageKind};

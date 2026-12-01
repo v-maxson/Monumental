@@ -4,16 +4,8 @@
 //! words per program (stage, flag, code bytes, metadata bytes, the code's
 //! offset from that word), then each program's code followed by its
 //! 0x130-byte shader object; most hold an effect's three compute programs.
-//! Their pipelines are compiled in the background at first use and their
-//! dispatches left out until then (`exec::compile_in_background`, `tune
-//! async_particles`): the largest take 5-12 s each to compile, and a first
-//! visit froze while they did (FINDINGS.md 2026-10-23/24).
 //! The engine's own programs (coredata/enginesupport/shaders, one directory
-//! per effect) are read too: each program's directory names it in the logs,
-//! and those of per-frame effects whose results only look late when left
-//! out (`DS_ASYNC_ENGINE`, directory names; default the particles' lighting
-//! atlas passes, particle-lightmap-update) compile in the background the
-//! same way.
+//! per effect) are read too: each program's directory names it in the logs.
 
 use parking_lot::RwLock;
 use std::collections::{HashMap, HashSet};
@@ -35,11 +27,9 @@ pub fn has_ext(name: &str, ext: &str) -> bool {
 static HASHES: RwLock<Option<HashSet<u64>>> = RwLock::new(None);
 /// The engine's programs by code hash: their directory.
 static ENGINE: RwLock<Option<HashMap<u64, Arc<str>>>> = RwLock::new(None);
-/// Engine programs compiled in the background (`DS_ASYNC_ENGINE`).
-static ENGINE_ASYNC: RwLock<Option<HashSet<u64>>> = RwLock::new(None);
-/// [bundles read, programs hashed, bundles not understood, ms taken,
-/// programs whose last instruction ends before their code size].
-static STATS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+/// [bundles read, bundles not understood, programs whose last instruction ends before their code
+/// size].
+static STATS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
 /// Reads the bundles in the game's files (its folder or archive) on a
 /// background thread; until it is done no program counts as a particle one.
@@ -67,17 +57,15 @@ fn scan(src: &dsconfig::zar::Source) {
 		};
 		STATS[0].fetch_add(1, Ordering::Relaxed);
 		if !programs(&b, &mut set) {
-			STATS[2].fetch_add(1, Ordering::Relaxed);
+			STATS[1].fetch_add(1, Ordering::Relaxed);
 		}
 	}
-	STATS[1].store(set.len() as u64, Ordering::Relaxed);
-	STATS[3].store(t0.elapsed().as_millis() as u64, Ordering::Relaxed);
 	crate::info!(
 		"particles: {} programs in {} shader bundles ({} not understood; {} with code past their last instruction) read in {} ms",
 		set.len(),
 		STATS[0].load(Ordering::Relaxed),
+		STATS[1].load(Ordering::Relaxed),
 		STATS[2].load(Ordering::Relaxed),
-		STATS[4].load(Ordering::Relaxed),
 		t0.elapsed().as_millis()
 	);
 	*HASHES.write() = Some(set);
@@ -87,14 +75,7 @@ fn scan(src: &dsconfig::zar::Source) {
 /// The engine's shader files: each program's code hash and its directory.
 fn scan_engine(src: &dsconfig::zar::Source) {
 	let t0 = std::time::Instant::now();
-	let dirs: Vec<String> = std::env::var("DS_ASYNC_ENGINE")
-		.unwrap_or_else(|_| "particle-lightmap-update".into())
-		.split(',')
-		.map(|d| d.trim().to_string())
-		.filter(|d| !d.is_empty())
-		.collect();
 	let mut map: HashMap<u64, Arc<str>> = HashMap::new();
-	let mut slow = HashSet::new();
 	let (mut files, mut odd) = (0u64, 0u64);
 	let mut stack: Vec<(String, Option<Arc<str>>)> = vec![(ENGINE_SHADERS.to_string(), None)];
 	while let Some((d, top)) = stack.pop() {
@@ -110,9 +91,6 @@ fn scan_engine(src: &dsconfig::zar::Source) {
 				match src.read(&p).ok().and_then(|b| bundle_programs(&b)) {
 					Some(v) => {
 						for prog in v {
-							if dirs.iter().any(|x| **x == *dir) {
-								slow.insert(prog.hash);
-							}
 							map.insert(prog.hash, dir.clone());
 						}
 					}
@@ -122,14 +100,11 @@ fn scan_engine(src: &dsconfig::zar::Source) {
 		}
 	}
 	crate::info!(
-		"particles: the engine's shaders: {} programs in {files} files ({odd} not understood) read in {} ms; {} of them compiled in the background ({})",
+		"particles: the engine's shaders: {} programs in {files} files ({odd} not understood) read in {} ms",
 		map.len(),
-		t0.elapsed().as_millis(),
-		slow.len(),
-		dirs.join(", ")
+		t0.elapsed().as_millis()
 	);
 	*ENGINE.write() = Some(map);
-	*ENGINE_ASYNC.write() = Some(slow);
 }
 
 /// A program of a shader bundle: its stage, code hash, code (up to its last
@@ -173,7 +148,7 @@ pub(super) fn bundle_programs(b: &[u8]) -> Option<Vec<BundleProgram>> {
 			.ok()
 			.and_then(|v| v.last().map(|l| (l.pc / 4 + l.len as u32) as usize))?;
 		if end != words.len() {
-			STATS[4].fetch_add(1, Ordering::Relaxed);
+			STATS[2].fetch_add(1, Ordering::Relaxed);
 		}
 		let code = words[..end.min(words.len())].to_vec();
 		out.push(BundleProgram {
@@ -206,17 +181,6 @@ pub fn is_particle(code_hash: u64) -> bool {
 		.is_some_and(|s| s.contains(&code_hash))
 }
 
-/// Whether the program with this code hash compiles in the background at
-/// first use: an engine program of a directory in `DS_ASYNC_ENGINE`, or
-/// (`particles`) a particle program.
-pub fn in_background(code_hash: u64, particles: bool) -> bool {
-	(particles && is_particle(code_hash))
-		|| ENGINE_ASYNC
-			.read()
-			.as_ref()
-			.is_some_and(|s| s.contains(&code_hash))
-}
-
 /// Where the program with this code hash comes from: an engine shader
 /// directory or the particle bundles (logs).
 pub fn origin(code_hash: u64) -> Option<Arc<str>> {
@@ -228,9 +192,4 @@ pub fn origin(code_hash: u64) -> Option<Arc<str>> {
 		return Some(d);
 	}
 	is_particle(code_hash).then(|| Arc::from("particle bundles"))
-}
-
-/// Programs known (status lines).
-pub fn known() -> u64 {
-	STATS[1].load(Ordering::Relaxed)
 }

@@ -62,15 +62,12 @@ pub mod tune {
 		power_optout, "DS_POWER_OPTOUT", 1;
 		flip_grid, "DS_FLIP_GRID", 1;
 		frame_cap, "DS_FRAME_CAP", 0;
-		async_particles, "DS_ASYNC_PARTICLES", 2;
 		acb_cpus, "DS_ACB_CPUS", 1;
 		acb50_cpus, "DS_ACB50_CPUS", 0;
 		vram_others, "DS_VRAM_OTHERS", 512;
 		mirror_cold, "DS_MIRROR_COLD", 3600;
 		uncapped, "DS_UNCAPPED", 0;
-		async_gfx, "DS_ASYNC_GFX", 1;
 		async_gfx_workers, "DS_ASYNC_GFX_WORKERS", 0;
-		async_gfx_inline, "DS_ASYNC_GFX_INLINE", 12;
 		headless_present, "DS_HEADLESS_PRESENT", 1;
 		vrr, "DS_VRR", 2;
 	}
@@ -702,21 +699,8 @@ pub mod tune {
 		300
 	}
 
-	/// Graphics pipelines missing at a draw compiled in the background
-	/// (`exec::draw` `async_gfx`): 1 (default) a draw that may be left out
-	/// meanwhile is (no memory writes, no depth or stencil clear, every target
-	/// it writes drawn into in 3 of the 4 frames before); 0 every draw waits
-	/// for its pipeline (as before 2026-11-13). Live.
-	#[inline]
-	pub fn async_gfx() -> u64 {
-		get(Id::async_gfx)
-	}
-
-	/// Threads that compile `async_gfx`'s pipelines (normal priority); 0: a
-	/// third of the logical CPUs, at least 2 (a sixth before 2026-11-18: a
-	/// new player's first 1-1 walk at 8 against 4 left 9,326 draws out
-	/// against 25,678, a pipeline made 252 ms after its queueing against
-	/// 755 (at most 2.1 against 4.2 s), its frames x0.976 while it compiled).
+	/// Threads that make the graphics pipelines scans ahead queue (`exec::queue_gfx_ahead`,
+	/// normal priority); 0: a third of the logical CPUs, at least 2.
 	pub fn async_gfx_workers() -> usize {
 		match get(Id::async_gfx_workers) {
 			0 => (std::thread::available_parallelism().map_or(8, |n| n.get()) / 3)
@@ -742,13 +726,6 @@ pub mod tune {
 	#[inline]
 	pub fn held_min() -> usize {
 		192 as usize
-	}
-
-	/// Graphics pipelines the store holds made at their first draw, up to this many ms of a
-	/// frame's first uses (`exec::draw`; the rest are left out while a worker makes them, as
-	/// `async_gfx` does with every pipeline); 0: every one left out.
-	pub fn async_gfx_inline() -> u64 {
-		get(Id::async_gfx_inline)
 	}
 
 	/// Runs of a batched program as data (2026-11-17; ROUTE60.md's first section): a later
@@ -812,21 +789,6 @@ pub mod tune {
 	/// `DS_TRACE_WAITS=<queue>` logs a queue's first 200 from the start).
 	pub fn take_trace_waits() -> bool {
 		false && count_down("trace_waits")
-	}
-
-	/// Programs compiled in the background at their first use, their
-	/// dispatches left out until then, instead of the command processor
-	/// stopping for the compile (`exec::compile_in_background`): 2 the
-	/// engine programs of per-frame effects named in `DS_ASYNC_ENGINE`
-	/// (the particles' lighting atlas passes), 1 also the title's particle
-	/// programs (`particles::in_background`), 0 none. Particle programs
-	/// left out broke their effects' state in first sessions (an effect's
-	/// other programs ran on it: shaders looping until the loop watchdog
-	/// stopped them, 43,024 times in a walk of 1-2, and GPU work of 100-190
-	/// ms a frame for minutes; FINDINGS.md 2026-10-24).
-	#[inline]
-	pub fn async_particles() -> u64 {
-		get(Id::async_particles)
 	}
 
 	/// The fewest bytes a read-only binding inside a range GPU work writes
@@ -2959,7 +2921,6 @@ pub fn profile_report() -> String {
 			parts.join("; ")
 		));
 	}
-	s.push_str(&exec::async_line());
 	s.push_str(&shaders::fmt_line());
 	s.push_str(&vk::framewatch::line());
 	s.push_str(&exec::worker_progs_line());

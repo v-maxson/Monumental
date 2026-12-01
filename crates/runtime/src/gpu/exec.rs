@@ -254,28 +254,15 @@ fn sync_why_status() -> String {
 		draw::GFX_REPEAT_PAIRS[1].load(Ordering::Relaxed) / 1_000_000
 	) + &{
 		let s = |i: usize| draw::ASYNC_GFX_STATS[i].load(Ordering::Relaxed);
-		let w = |i: usize| draw::ASYNC_GFX_WAITED[i].load(Ordering::Relaxed);
 		format!(
-			"    graphics pipelines made in the background (`async_gfx`): {} draws left out meanwhile; {} pipelines queued ({} of them from the store), {} made ({} ms creating; queued to made {} ms on average, at most {} ms), {} failed; first uses that waited: memory writes {}, a depth or stencil clear {}, a target not drawn into in 3 of the 4 frames before {}, GPU-resolved pairs {}, recording modes {}; LOD-measuring draws left out (their textures carried) {}\n",
+			"    graphics pipelines the scans ahead queued for the background: {} ({} of them from the store), {} made ({} ms creating; queued to made {} ms on average, at most {} ms), {} failed\n",
 			s(0),
 			s(1),
 			s(2),
-			s(3),
-			s(4) / 1_000_000,
-			s(5) / 1_000_000 / s(3).max(1),
-			s(6) / 1_000_000,
-			s(7),
-			w(0),
-			w(1),
-			w(2),
-			w(4),
-			w(5),
-			w(3)
-		) + &format!(
-			"    stored graphics pipelines made at their first draw (`async_gfx_inline`): {} ({} ms), {} left out once a frame's budget was spent\n",
-			draw::INLINE_STATS[0].load(Ordering::Relaxed),
-			draw::INLINE_STATS[1].load(Ordering::Relaxed) / 1_000_000,
-			draw::INLINE_STATS[2].load(Ordering::Relaxed)
+			s(3) / 1_000_000,
+			s(4) / 1_000_000 / s(2).max(1),
+			s(5) / 1_000_000,
+			s(6)
 		)
 	}
 }
@@ -4719,163 +4706,6 @@ pub fn inflight_stats() -> (u64, u64, u64) {
 fn cached_compute_pipe(p: &Prepared) -> Option<Pipe> {
 	let key = push_key(p.tr.key, push_fits(&[p]));
 	pipe_lookup(&PIPES, false, key, super::pipeuse::note)
-}
-
-/// Background compiles of particle programs' pipelines (`tune
-/// async_particles`): jobs (translation, program address, pipeline key),
-/// the keys queued or failed, workers started, and [dispatches left out,
-/// pipelines made, ns of compiles, failures].
-static ASYNC_JOBS: Mutex<
-	std::collections::VecDeque<(std::sync::Arc<super::shaders::Translated>, u64, u64)>,
-> = Mutex::new(std::collections::VecDeque::new());
-static ASYNC_CV: parking_lot::Condvar = parking_lot::Condvar::new();
-static ASYNC_QUEUED: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
-static ASYNC_FAILED: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
-static ASYNC_WORKERS: AtomicU64 = AtomicU64::new(0);
-pub static ASYNC_STATS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-/// The error of a dispatch left out while its pipeline compiles.
-pub(super) const ASYNC_PENDING: &str = "a particle program's pipeline compiles in the background (its dispatches are left out until then)";
-
-/// Whether the background compile of a prepared stage's pipeline is queued
-/// (its dispatches are left out until it is made; each would scan the
-/// commands after it again, `Cp::prefetch_compiles`).
-fn async_queued(p: &Prepared) -> bool {
-	let key = push_key(p.tr.key, push_fits(&[p]));
-	ASYNC_QUEUED
-		.lock()
-		.as_ref()
-		.is_some_and(|s| s.contains(&key))
-}
-
-/// Starts the background compile of a prepared stage's pipeline unless it
-/// is made, in flight or queued: false when the caller should make it where
-/// it is (the store holds it, or a background compile of it failed and
-/// that reports the error).
-fn compile_in_background(p: &Prepared) -> bool {
-	let key = push_key(p.tr.key, push_fits(&[p]));
-	if ASYNC_FAILED
-		.lock()
-		.as_ref()
-		.is_some_and(|s| s.contains(&key))
-	{
-		return false;
-	}
-	// A pipeline the store holds is made in milliseconds: where it is first
-	// used (or waited for when a session-start precompile has it in flight),
-	// so that only a machine's first compiles leave dispatches out. (In this
-	// session's form only, `stored_cheap`: a binary kept while the store keeps
-	// cache data is compiled, in seconds; the other PC's store held both.)
-	if super::pcache::stored_cheap('c', key) {
-		return false;
-	}
-	if compute_pipe_known(p)
-		|| !ASYNC_QUEUED
-			.lock()
-			.get_or_insert_with(HashSet::new)
-			.insert(key)
-	{
-		return true;
-	}
-	ASYNC_JOBS
-		.lock()
-		.push_back((p.found.tr.0.clone(), p.addr, key));
-	if compile_trace() {
-		let from = super::particles::origin(p.code_hash)
-			.map(|d| format!(" (from {d})"))
-			.unwrap_or_default();
-		crate::info!(
-			"background compile: cs {:#x} key {key:#x} queued{from}",
-			p.addr
-		);
-	}
-	// As many workers as compile-ahead has (the largest programs take 5-12
-	// s each, and an area's effects come together), below normal priority.
-	let want = super::tune::compile_ahead().clamp(2, 16);
-	while ASYNC_WORKERS.load(Ordering::Relaxed) < want {
-		let i = ASYNC_WORKERS.fetch_add(1, Ordering::Relaxed);
-		if i >= want {
-			break;
-		}
-		let name = format!("gpu-async{i}");
-		let _ = crate::thread::spawn_host(
-			&name.clone(),
-			8 << 20,
-			Box::new(move || async_worker(name)),
-		);
-	}
-	ASYNC_CV.notify_one();
-	true
-}
-
-fn async_worker(name: String) {
-	crate::log::set_thread_name(&name);
-	unsafe {
-		windows_sys::Win32::System::Threading::SetThreadPriority(
-			windows_sys::Win32::System::Threading::GetCurrentThread(),
-			windows_sys::Win32::System::Threading::THREAD_PRIORITY_BELOW_NORMAL,
-		);
-	}
-	loop {
-		let (tr, addr, key) = {
-			let mut g = ASYNC_JOBS.lock();
-			loop {
-				if let Some(j) = g.pop_front() {
-					break j;
-				}
-				ASYNC_CV.wait(&mut g);
-			}
-		};
-		let t = std::time::Instant::now();
-		let created = std::cell::Cell::new(false);
-		match compute_pipe_with(&tr, addr, &created) {
-			Ok(_) => {
-				if created.get() {
-					ASYNC_STATS[1].fetch_add(1, Ordering::Relaxed);
-					ASYNC_STATS[2].fetch_add(
-						t.elapsed().as_nanos() as u64,
-						Ordering::Relaxed,
-					);
-				}
-				if compile_trace() {
-					crate::info!(
-						"background compile: cs {addr:#x} key {key:#x} made after {} ms",
-						t.elapsed().as_millis()
-					);
-				}
-			}
-			Err(e) => {
-				if ASYNC_STATS[3].fetch_add(1, Ordering::Relaxed) < 8 {
-					crate::warn!(
-						"gpu: background compile of cs {addr:#x} failed: {e}"
-					);
-				}
-				ASYNC_FAILED
-					.lock()
-					.get_or_insert_with(HashSet::new)
-					.insert(key);
-			}
-		}
-		if let Some(s) = ASYNC_QUEUED.lock().as_mut() {
-			s.remove(&key);
-		}
-	}
-}
-
-/// Status line: particle programs and their background compiles.
-pub fn async_line() -> String {
-	let v: Vec<u64> = ASYNC_STATS
-		.iter()
-		.map(|c| c.load(Ordering::Relaxed))
-		.collect();
-	format!(
-		"    particle programs (`async_particles`): {} known from the game files; {} dispatches left out while their pipeline compiled, {} pipelines made in the background ({:.1} s), {} failed; {} queued now\n",
-		super::particles::known(),
-		v[0],
-		v[1],
-		v[2] as f64 / 1e9,
-		v[3],
-		ASYNC_JOBS.lock().len()
-	)
 }
 
 /// Whether the compute pipeline of a prepared shader exists or is being
@@ -12547,22 +12377,18 @@ fn check_watchdog(queue: &str, shaders: &[u64]) {
 	let saved = super::capture::save_program(addr)
 		.map(|f| format!("; program saved to {}", f.display()))
 		.unwrap_or_default();
-	// Where it comes from, and the background compiles pending then (a
-	// particle program's dispatches run while others of its effect are
-	// left out).
 	let from = super::shaders::program_hash(addr)
 		.ok()
 		.and_then(super::particles::origin)
 		.map(|d| format!(" from {d}"))
 		.unwrap_or_default();
-	let pending = ASYNC_QUEUED.lock().as_ref().map_or(0, |s| s.len());
 	let regs: Vec<String> = sgprs
 		.iter()
 		.enumerate()
 		.map(|(k, v)| format!("s{k}={v:#x}"))
 		.collect();
 	crate::warn!(
-		"gpu[{queue}]: loop watchdog stopped {n} invocation(s) of shader {addr:#x}{from} after {} blocks; its results are wrong (batch shaders {}; {pending} background compiles pending){saved}; a stopped invocation's SGPRs: {}",
+		"gpu[{queue}]: loop watchdog stopped {n} invocation(s) of shader {addr:#x}{from} after {} blocks; its results are wrong (batch shaders {}){saved}; a stopped invocation's SGPRs: {}",
 		rdna::translate::loop_limit(),
 		list.join(" "),
 		regs.join(" ")
@@ -30488,30 +30314,8 @@ impl Exec {
 				// A first use: the programs of the commands after this one
 				// are compiled meanwhile (`gpu::compile`).
 				let t = std::time::Instant::now();
-				if super::compile::at_first_uses()
-					&& !compute_pipe_known(&p)
-					&& !async_queued(&p)
-				{
+				if super::compile::at_first_uses() && !compute_pipe_known(&p) {
 					cp.prefetch_compiles();
-				}
-				// A first use of a per-frame effect's program (`tune
-				// async_particles`; particle programs too with 1): its
-				// pipeline compiles in the background and its dispatches are
-				// left out until it is made, instead of this command
-				// processor stopping for the compile (5-12 s for the largest
-				// particle programs: first visits froze for up to 20.8 s,
-				// FINDINGS.md 2026-10-23). The effect shows up that much
-				// later; effects whose state persists break (FINDINGS.md
-				// 2026-10-24).
-				let mode = super::tune::async_particles();
-				if mode != 0
-					&& super::shaders::program_hash(p.addr).is_ok_and(|h| {
-						super::particles::in_background(h, mode == 1)
-					})
-					&& compile_in_background(&p)
-				{
-					ASYNC_STATS[0].fetch_add(1, Ordering::Relaxed);
-					return Err(ASYNC_PENDING.into());
 				}
 				let r = compute_pipe(&p);
 				if compile_trace() {
@@ -31831,7 +31635,6 @@ pub fn status() -> String {
         + &super::lodstats::status()
         + &super::ahead::status()
         + &super::compile::status()
-        + &async_line()
         + &super::shaders::fmt_line()
         + &cpw_lazy_line()
         + &xq_line()

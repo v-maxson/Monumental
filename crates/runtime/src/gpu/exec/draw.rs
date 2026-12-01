@@ -1515,15 +1515,10 @@ impl GfxRegs {
 }
 
 /// The pipeline key, its cache hash (with the push-descriptor mode) and the mode of a draw with
-/// these registers and stages as `draw_inner` makes them, and whether such a draw waits for
-/// its pipeline whatever its targets (memory writes, a depth or stencil clear); None when such
-/// a draw records nothing or is not supported. A key that differs at execution only costs a
-/// compile (the October check: 0 differences).
-fn gfx_key_ahead(
-	g: &GfxRegs,
-	vs: &Prepared,
-	ps: Option<&Prepared>,
-) -> Option<(GfxKey, u64, bool, bool)> {
+/// these registers and stages as `draw_inner` makes them; None when such a draw records nothing
+/// or is not supported. A key that differs at execution only costs a compile (the October
+/// check: 0 differences).
+fn gfx_key_ahead(g: &GfxRegs, vs: &Prepared, ps: Option<&Prepared>) -> Option<(GfxKey, u64, bool)> {
 	let cb_mode = (g.cb_color_control >> 4) & 7;
 	if cb_mode > 1 || g.clip & (1 << 22) != 0 {
 		return None;
@@ -1616,17 +1611,15 @@ fn gfx_key_ahead(
 		key,
 		super::push_key(hash_gfx_key(&key), push_mode),
 		push_mode,
-		mem_writes || clear_z || clear_s,
 	))
 }
 
 /// A draw a scan ahead saw (`gpu::compile` workers, its stages prepared from the scan's
-/// registers): its pipeline queued for the background graphics workers when missing, after the
-/// pipelines the store holds and ahead of the left-out draws' compiles (`async_gfx_worker`).
-/// Some(true): queued; Some(false): made, in flight or queued already; None: such a draw
-/// records nothing.
+/// registers): its pipeline queued for the background graphics workers when missing
+/// (`async_gfx_worker`). Some(true): queued; Some(false): made, in flight, queued already or
+/// failed there before; None: such a draw records nothing.
 pub(crate) fn queue_gfx_ahead(g: &GfxRegs, vs: &Prepared, ps: Option<&Prepared>) -> Option<bool> {
-	let (key, hkey, push_mode, waits) = gfx_key_ahead(g, vs, ps)?;
+	let (key, hkey, push_mode) = gfx_key_ahead(g, vs, ps)?;
 	// (`DS_COMPILE_TRACE=1`: the keys made ahead by program pair, with their stages' specs, for
 	// a first use under another key: `ahead_gfx_diff`.)
 	if compile_trace() {
@@ -1642,7 +1635,7 @@ pub(crate) fn queue_gfx_ahead(g: &GfxRegs, vs: &Prepared, ps: Option<&Prepared>)
 	if gfx_known(hkey) {
 		return Some(false);
 	}
-	Some(async_gfx_queue(&key, hkey, vs, ps, push_mode, Some(waits)))
+	Some(async_gfx_queue(&key, hkey, vs, ps, push_mode))
 }
 
 /// `DS_COMPILE_TRACE`: the pipeline keys scans ahead made, by (vertex, pixel program address),
@@ -1754,17 +1747,14 @@ fn rect_gs_mask(vs_mask: u32, ps_inputs: u32) -> u32 {
 	vs_mask | ps_inputs
 }
 
-/// Graphics pipelines compiled in the background (`tune async_gfx`): the
-/// keys queued or being made, those whose creation failed there (their draws
-/// wait as before and report the error), and the jobs (pipelines the store
-/// holds first: made in milliseconds), after those of scans ahead (`queue_gfx_ahead`: served
-/// first, in the order the scans met their draws).
+/// Graphics pipelines the scans ahead queued (`queue_gfx_ahead`) for the background workers: the
+/// keys queued or being made, those whose creation failed there (their draws make them and report
+/// the error), and the jobs in the order the scans met their draws.
 #[derive(Default)]
 struct AsyncGfx {
 	pending: std::collections::HashSet<u64>,
 	failed: std::collections::HashSet<u64>,
 	jobs: std::collections::VecDeque<GfxJob>,
-	ahead: std::collections::VecDeque<GfxJob>,
 }
 
 struct GfxJob {
@@ -1773,7 +1763,6 @@ struct GfxJob {
 	vs: (std::sync::Arc<super::super::shaders::Translated>, u64),
 	ps: Option<(std::sync::Arc<super::super::shaders::Translated>, u64)>,
 	push_mode: bool,
-	stored: bool,
 	queued: std::time::Instant,
 }
 
@@ -1785,149 +1774,59 @@ pub fn async_gfx_idle() -> bool {
 	ASYNC_GFX
 		.lock()
 		.as_ref()
-		.is_none_or(|s| s.pending.is_empty() && s.jobs.is_empty() && s.ahead.is_empty())
+		.is_none_or(|s| s.pending.is_empty() && s.jobs.is_empty())
 }
 static ASYNC_GFX_CV: parking_lot::Condvar = parking_lot::Condvar::new();
 static ASYNC_GFX_WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-/// [draws left out, pipelines queued, of them from the store, made, their
-/// creation ns, ns from queued to made, the longest of those ns, failed].
-pub static ASYNC_GFX_STATS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
-/// Draws that waited for their pipeline although `async_gfx` is on, by why:
-/// [memory writes, depth or stencil clear, a target not drawn into in 3 of
-/// the 4 frames before, (measuring LOD statistics: left out, its textures
-/// carried), a GPU-resolved pair's draw, a mode that records every draw
-/// (sync, capture, verify, replay)].
-pub static ASYNC_GFX_WAITED: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+/// [pipelines queued, of them from the store, made, their creation ns, ns from queued to made,
+/// the longest of those ns, failed].
+pub static ASYNC_GFX_STATS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
-/// The time first draws spent making stored graphics pipelines themselves this frame
-/// (`tune async_gfx_inline`): (frame, ns); and [pipelines made so, their ns, stored ones left
-/// out once the frame's budget was spent].
-static INLINE_SPENT: parking_lot::Mutex<(u64, u64)> = parking_lot::Mutex::new((u64::MAX, 0));
-pub static INLINE_STATS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
-
-/// Whether a draw makes a stored pipeline itself (within the frame's budget).
-fn inline_ok(frame: u64) -> bool {
-	let budget_ms = super::super::tune::async_gfx_inline();
-	if budget_ms == 0 {
-		return false;
-	}
-	let g = INLINE_SPENT.lock();
-	g.0 != frame || g.1 < budget_ms * 1_000_000
-}
-
-fn inline_spent(frame: u64, ns: u64) {
-	let mut g = INLINE_SPENT.lock();
-	if g.0 != frame {
-		*g = (frame, 0);
-	}
-	g.1 += ns;
-	INLINE_STATS[0].fetch_add(1, Ordering::Relaxed);
-	INLINE_STATS[1].fetch_add(ns, Ordering::Relaxed);
-}
-
-/// Leaves a draw out while its pipeline is made in the background: true when
-/// it is (queued now or before), false when the draw must make or wait for
-/// it itself (its creation failed in the background, or it is made now).
-fn async_gfx_submit(
-	key: &GfxKey,
-	hkey: u64,
-	vs: &Prepared,
-	ps: Option<&Prepared>,
-	push_mode: bool,
-) -> bool {
-	async_gfx_queue(key, hkey, vs, ps, push_mode, None)
-}
-
-/// `async_gfx_submit` for a draw left out (`ahead` None), or for one a scan ahead saw
-/// (`queue_gfx_ahead`: Some(whether such a draw always waits for it), logged; its job goes to
-/// the scans' queue). Returns whether the key is queued (now or before); for a scan's draw,
-/// whether it was queued now.
+/// Queues a scanned draw's pipeline for the background workers unless it is made, queued or
+/// failed there before: whether it was queued now.
 fn async_gfx_queue(
 	key: &GfxKey,
 	hkey: u64,
 	vs: &Prepared,
 	ps: Option<&Prepared>,
 	push_mode: bool,
-	ahead: Option<bool>,
 ) -> bool {
 	let stored = crate::gpu::pcache::stored_cheap('g', hkey);
-	let mut queued_now = false;
 	{
 		let mut g = ASYNC_GFX.lock();
 		let st = g.get_or_insert_with(AsyncGfx::default);
-		if st.failed.contains(&hkey) {
+		// (`gfx_pipe`: made since the scan looked.)
+		if st.failed.contains(&hkey)
+			|| st.pending.contains(&hkey)
+			|| gfx_pipe(hkey).is_some()
+		{
 			return false;
 		}
-		if !st.pending.contains(&hkey) {
-			// (Made since the draw looked.)
-			if gfx_pipe(hkey).is_some() {
-				return false;
-			}
-			st.pending.insert(hkey);
-			let job = GfxJob {
-				key: *key,
-				hkey,
-				vs: (vs.tr.0.clone(), vs.addr),
-				ps: ps.map(|p| (p.tr.0.clone(), p.addr)),
-				push_mode,
-				stored,
-				queued: std::time::Instant::now(),
-			};
-			if ahead.is_some() {
-				st.ahead.push_back(job);
-			} else if stored {
-				st.jobs.push_front(job);
-			} else {
-				st.jobs.push_back(job);
-			}
-			queued_now = true;
+		st.pending.insert(hkey);
+		st.jobs.push_back(GfxJob {
+			key: *key,
+			hkey,
+			vs: (vs.tr.0.clone(), vs.addr),
+			ps: ps.map(|p| (p.tr.0.clone(), p.addr)),
+			push_mode,
+			queued: std::time::Instant::now(),
+		});
+		ASYNC_GFX_STATS[0].fetch_add(1, Ordering::Relaxed);
+		if stored {
 			ASYNC_GFX_STATS[1].fetch_add(1, Ordering::Relaxed);
-			if stored {
-				ASYNC_GFX_STATS[2].fetch_add(1, Ordering::Relaxed);
-			}
-			if compile_trace() {
-				match ahead {
-					None => crate::info!(
-						"first use: vs {:#x} ps {:#x} key {hkey:#x} left out while its pipeline is made in the background{}",
-						vs.addr,
-						ps.map_or(0, |p| p.addr),
-						if stored { " (from the store)" } else { "" }
-					),
-					Some(w) => crate::info!(
-						"compile ahead: vs {:#x} ps {:#x} key {hkey:#x} queued{}{}",
-						vs.addr,
-						ps.map_or(0, |p| p.addr),
-						if w { " first (its draws wait)" } else { "" },
-						if stored { " (from the store)" } else { "" }
-					),
-				}
-			}
+		}
+		if compile_trace() {
+			crate::info!(
+				"compile ahead: vs {:#x} ps {:#x} key {hkey:#x} queued{}",
+				vs.addr,
+				ps.map_or(0, |p| p.addr),
+				if stored { " (from the store)" } else { "" }
+			);
 		}
 	}
 	ensure_async_gfx_workers();
 	ASYNC_GFX_CV.notify_one();
-	if ahead.is_some() {
-		return queued_now;
-	}
-	ASYNC_GFX_STATS[0].fetch_add(1, Ordering::Relaxed);
 	true
-}
-
-thread_local! {
-    /// This draw makes a stored pipeline itself (`inline_ok`): its time goes to the budget.
-    static INLINE_MARK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Sets this thread's inline mark (`on`), or takes it (false: returns and clears it).
-fn inline_mark(on: bool) -> bool {
-	INLINE_MARK.with(|m| {
-		if on {
-			m.set(true);
-			true
-		} else {
-			m.replace(false)
-		}
-	})
 }
 
 fn ensure_async_gfx_workers() {
@@ -1961,16 +1860,7 @@ fn async_gfx_worker() {
 		let job = {
 			let mut g = ASYNC_GFX.lock();
 			loop {
-				// (Pipelines the store holds first (milliseconds each: left-out
-				// draws come back at once), then
-				// the scans' jobs, then the left-out draws' compiles.)
-				if let Some(j) = g.as_mut().and_then(|s| {
-					if s.jobs.front().is_some_and(|j| j.stored) {
-						s.jobs.pop_front()
-					} else {
-						s.ahead.pop_front().or_else(|| s.jobs.pop_front())
-					}
-				}) {
+				if let Some(j) = g.as_mut().and_then(|s| s.jobs.pop_front()) {
 					break j;
 				}
 				ASYNC_GFX_CV.wait(&mut g);
@@ -1985,7 +1875,7 @@ fn async_gfx_worker() {
 		}
 		let t = std::time::Instant::now();
 		let created = std::cell::Cell::new(false);
-		// A panic must not leave the key pending (its draws left out forever).
+		// A panic must not leave the key pending (never queued again).
 		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 			gfx_pipe_with(
 				&job.key,
@@ -2002,18 +1892,18 @@ fn async_gfx_worker() {
 		st.pending.remove(&job.hkey);
 		match r {
 			Ok(_) => {
-				ASYNC_GFX_STATS[3].fetch_add(1, Ordering::Relaxed);
-				ASYNC_GFX_STATS[4].fetch_add(
+				ASYNC_GFX_STATS[2].fetch_add(1, Ordering::Relaxed);
+				ASYNC_GFX_STATS[3].fetch_add(
 					t.elapsed().as_nanos() as u64,
 					Ordering::Relaxed,
 				);
 				let wait = job.queued.elapsed().as_nanos() as u64;
-				ASYNC_GFX_STATS[5].fetch_add(wait, Ordering::Relaxed);
-				ASYNC_GFX_STATS[6].fetch_max(wait, Ordering::Relaxed);
+				ASYNC_GFX_STATS[4].fetch_add(wait, Ordering::Relaxed);
+				ASYNC_GFX_STATS[5].fetch_max(wait, Ordering::Relaxed);
 			}
 			Err(e) => {
 				st.failed.insert(job.hkey);
-				ASYNC_GFX_STATS[7].fetch_add(1, Ordering::Relaxed);
+				ASYNC_GFX_STATS[6].fetch_add(1, Ordering::Relaxed);
 				crate::warn!(
 					"gpu: background graphics pipeline for vs {:#x} ps {:#x} failed ({e}); its draws make it themselves",
 					job.vs.1,
@@ -2021,7 +1911,6 @@ fn async_gfx_worker() {
 				);
 			}
 		}
-		let _ = job.stored;
 	}
 }
 
@@ -4004,15 +3893,6 @@ impl Exec {
 				for t in f.colors.iter().flatten().chain(f.depth.iter()) {
 					t.used.stamp(frame);
 				}
-				// (And the frames they were drawn into, `async_gfx`.)
-				for t in f.colors.iter().flatten() {
-					t.used.stamp_drawn(frame);
-				}
-				if f.z_write || f.s_write || f.clear_z || f.clear_s {
-					if let Some(d) = &f.depth {
-						d.used.stamp_drawn(frame);
-					}
-				}
 				for k in 5..9 {
 					lap.mark(k);
 				}
@@ -4276,7 +4156,6 @@ impl Exec {
 					super::push_key(h, push_mode)
 				};
 				let cached = gfx_pipe_use(hkey);
-				let frame = crate::gpu::FRAMES.load(Ordering::Relaxed);
 				let Pipe {
 					pipeline,
 					layout,
@@ -4285,110 +4164,11 @@ impl Exec {
 				} = match cached {
 					Some(x) => x,
 					None => {
-						// A first use. A draw that changes nothing lasting
-						// is
-						// left out while its pipeline is made in the
-						// background (`tune async_gfx`): no memory writes,
-						// no
-						// depth or stencil clear, and every target it
-						// writes
-						// one that draws wrote in 3 of the 4 frames before
-						// (a
-						// target drawn once, as a texture the title renders
-						// for later frames, waits).
-						if super::super::tune::async_gfx() != 0 {
-							let per_frame = |t: &Target| {
-								t.used.drawn_before(frame) >= 3
-							};
-							let why = if mem_writes {
-								Some(0)
-							} else if clear_z || clear_s {
-								Some(1)
-							} else if batched || gpu_pair.is_some() {
-								Some(4)
-							} else if !self.recording
-								|| sync_mode()
-								|| super::super::capture::capturing(
-								)
-								|| super::super::verify::enabled()
-								|| super::super::replay::replaying()
-							{
-								Some(5)
-							} else if !colors
-								.iter()
-								.flatten()
-								.all(per_frame)
-								|| ((z_write || s_write)
-									&& !depth
-										.as_ref()
-										.is_some_and(
-											per_frame,
-										)) {
-								Some(2)
-							} else {
-								None
-							};
-							// A pipeline the store holds is made here
-							// within the frame's
-							// budget (milliseconds; an object left out
-							// is missing from the
-							// frame).
-							let stored_inline = why.is_none()
-								&& crate::gpu::pcache::stored_cheap(
-									'g', hkey,
-								)
-								&& {
-									let ok = inline_ok(frame);
-									if !ok {
-										INLINE_STATS[2].fetch_add(1, Ordering::Relaxed);
-									}
-									ok
-								};
-							match why {
-								None if stored_inline => {
-									inline_mark(true);
-								}
-								None => {
-									if async_gfx_submit(
-										&key,
-										hkey,
-										&vs,
-										ps.as_ref(),
-										push_mode,
-									) {
-										// A draw that was
-										// to measure LOD
-										// statistics: its
-										// textures report
-										// their recent
-										// measurements
-										// instead,
-										// as the rotation's
-										// other draws do
-										// (`lodstats`).
-										if lod_measure {
-											if let Some(p) = &ps {
-                                                super::super::lodstats::carry(&p.resources);
-                                            }
-											ASYNC_GFX_WAITED[3].fetch_add(1, Ordering::Relaxed);
-										}
-										return Ok(false);
-									}
-								}
-								Some(w) => {
-									ASYNC_GFX_WAITED[w]
-										.fetch_add(
-										1,
-										Ordering::Relaxed,
-									);
-									// The draws after this one:
-									// their pipelines queued
-									// meanwhile (`Cp::prefetch_gfx`).
-									if crate::gpu::compile::gfx_ahead() {
-                                        cp.prefetch_gfx();
-                                    }
-								}
-							}
+						// A first use: the pipelines of the draws after
+						// this one are queued
+						// meanwhile (`Cp::prefetch_gfx`).
+						if crate::gpu::compile::gfx_ahead() {
+							cp.prefetch_gfx();
 						}
 						let t = std::time::Instant::now();
 						let created = std::cell::Cell::new(false);
@@ -4400,16 +4180,6 @@ impl Exec {
 							push_mode,
 							&created,
 						)?;
-						// (On an error the mark stays set: this thread's
-						// next first use is charged
-						// to the budget. Left as trained: the profile of
-						// this function, 2026-11-14.)
-						if inline_mark(false) {
-							inline_spent(
-								frame,
-								t.elapsed().as_nanos() as u64,
-							);
-						}
 						if compile_trace() {
 							crate::info!(
 								"first use: vs {:#x} ps {ps_addr:#x} key {hkey:#x} after {} ms{}",
@@ -4441,15 +4211,6 @@ impl Exec {
 					}
 				};
 				super::super::pipeuse::note(hkey);
-				// The frames each target was drawn into (`async_gfx`).
-				for t in colors.iter().flatten() {
-					t.used.stamp_drawn(frame);
-				}
-				if z_write || s_write || clear_z || clear_s {
-					if let Some(d) = &depth {
-						d.used.stamp_drawn(frame);
-					}
-				}
 				let t_pipe = since(t0);
 				lap.mark(7);
 				// Profile: the step's parts by draw kind ([draws, grow ns, check
