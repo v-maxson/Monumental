@@ -923,8 +923,11 @@ pub fn precompile_all(
 		return 2;
 	}
 	let t_all = Instant::now();
-	let (progs, recipes, total_words) = work_list(src, threads, false);
+	let (progs, recipes, total_words, held) = work_list(src, threads, false);
 	let all = progs.len() + recipes.len();
+	// (The progress and the marker count those the store held already as done: a preparation
+	// again showed only the work left, as if the rest were gone.)
+	let shown = all + held;
 	let next = AtomicUsize::new(0);
 	let done = AtomicUsize::new(0);
 	let code_done = AtomicU64::new(0);
@@ -965,9 +968,8 @@ pub fn precompile_all(
 		let write_progress = || {
 			if let Some(p) = progress {
 				let t = format!(
-					"{} {}\n{} {}\n",
-					done.load(Relaxed),
-					all,
+					"{} {shown}\n{} {}\n",
+					done.load(Relaxed) + held,
 					code_done.load(Relaxed),
 					total_words
 				);
@@ -1224,7 +1226,7 @@ pub fn precompile_all(
 					last_file = now;
 					if let Some(p) = progress {
 						let t = format!(
-							"{all} {all}\n{total_words} {total_words}\nagain {d} {}\n",
+							"{shown} {shown}\n{total_words} {total_words}\nagain {d} {}\n",
 							again.len()
 						);
 						let tmp = p.with_extension("tmp");
@@ -1251,7 +1253,7 @@ pub fn precompile_all(
 		failed.store(still.load(Relaxed), Relaxed);
 	}
 	crate::info!(
-		"precompile all: {} programs in {:.1} s ({:.1} s of pipeline creation over the threads; {} failed)",
+		"precompile all: {} programs in {:.1} s ({:.1} s of pipeline creation over the threads; {} failed; {held} more held by the store already)",
 		all,
 		t_all.elapsed().as_secs_f64(),
 		compile_ns.load(Relaxed) as f64 / 1e9,
@@ -1260,15 +1262,15 @@ pub fn precompile_all(
 	if let Some(p) = progress {
 		let _ = std::fs::write(
 			p,
-			format!("{} {}\n{} {}\n", all, all, total_words, total_words),
+			format!("{shown} {shown}\n{} {}\n", total_words, total_words),
 		);
 	}
 	if let Some(m) = marker {
 		write_marker(
 			src,
 			m,
-			all,
-			all,
+			shown,
+			shown,
 			failed.load(Relaxed),
 			t_all.elapsed().as_secs_f64(),
 		);
@@ -1401,7 +1403,7 @@ pub fn background(src: dsconfig::zar::Source, threads: usize) {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         let t0 = Instant::now();
-        let (progs, recipes, total_words) = work_list(&src, threads, true);
+        let (progs, recipes, total_words, _) = work_list(&src, threads, true);
         let all = progs.len() + recipes.len();
         BACKGROUND[0].store(all as u64, Relaxed);
         BACKGROUND[3].store(total_words as u64, Relaxed);
@@ -1548,12 +1550,13 @@ pub fn background_stop() {
 
 /// The precompile's work list: every compute program's variants (guessed, and the engine's image
 /// variants; with the shader list (`shaderlist`) only with `guesses`), then the player's own
-/// learned specs and graphics recipes and the list's entries; with the code words.
+/// learned specs and graphics recipes and the list's entries; with the code words and the compute
+/// items the store held already (left out of the list).
 fn work_list(
 	src: &dsconfig::zar::Source,
 	threads: usize,
 	guesses: bool,
-) -> (Vec<Prog>, Vec<(usize, usize)>, usize) {
+) -> (Vec<Prog>, Vec<(usize, usize)>, usize, usize) {
 	// Each program's variants as its dispatches prepare them: with LOD statistics in rotation
 	// (`shaders::cs_lod_rotation`) a dispatch is prepared without them first (every first use),
 	// and a measuring one (one in `tune lod_cs`, binding counted textures: programs that sample
@@ -1683,7 +1686,7 @@ fn work_list(
 		variants[1],
 		recipes.len()
 	);
-	(progs, recipes, total_words)
+	(progs, recipes, total_words, held)
 }
 
 /// The process's committed private bytes.
