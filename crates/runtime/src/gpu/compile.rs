@@ -344,9 +344,8 @@ fn run_batched(slot: &Slot) {
 		STATS[FAILED].fetch_add(1, Ordering::Relaxed);
 	}
 	shaders::batched_ready(addr, made.is_some());
-	// Its run-time variant too when its formatted buffers were specialized (another key): a
-	// later batched dispatch binding other formats takes it while its own key is made in the
-	// background, instead of compiling that key where it stands (`shaders::with_fmt_rt`).
+	// Its run-time variant too when its formatted buffers were specialized (another key): for
+	// its batched dispatches once a buffer sees several formats (`shaders::with_fmt_rt`).
 	if let Some(key) = made {
 		if let Ok(q) = shaders::with_fmt_rt(|| {
 			shaders::with_batched(addr, || {

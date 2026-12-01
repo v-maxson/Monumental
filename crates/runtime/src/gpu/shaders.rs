@@ -1623,8 +1623,7 @@ fn tmpl_key(spec: &Spec) -> u64 {
 pub(crate) fn seed_formats(code: u64, specs: &[&[ResSpec]]) {
 	// `DS_FMT_SEED=0` (diagnosis): nothing seeded, so precompiles key
 	// format-loaded buffers run-time as specs learned before 2026-11-06 do,
-	// and dispatches meet their specialized keys as first uses
-	// (`fmt_run_time`).
+	// and dispatches meet their specialized keys as first uses.
 	static SEED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	if !*SEED.get_or_init(|| std::env::var("DS_FMT_SEED").ok().as_deref() != Some("0")) {
 		return;
@@ -1670,11 +1669,9 @@ thread_local! {
 }
 
 /// Runs `f` with the compute preparations it makes taking every formatted buffer at run time
-/// (`translate::FORMAT_RT`), as the run-time variant a missing specialized key falls back to
-/// (`fmt_run_time`), without noting formats (`single_format`): a batched program's run-time
-/// variant is made beside its specialized one in the background (`gpu::compile`; 2026-11-19:
-/// 30 of a first walk's 48 run-time variant misses were batched dispatches, whose run-time
-/// variant the launcher's preparation never makes).
+/// (`translate::FORMAT_RT`), without noting formats (`single_format`): a batched program's
+/// run-time variant is made beside its specialized one in the background (`gpu::compile`), for
+/// its dispatches whose buffers see several formats.
 pub fn with_fmt_rt<T>(f: impl FnOnce() -> T) -> T {
 	FMT_FORCE_RT.with(|c| c.set(true));
 	let r = f();
@@ -1736,313 +1733,6 @@ fn single_format(code: u64, res: usize, format: u8, dst_sel: u16) -> bool {
 		return shared == want;
 	}
 	false
-}
-
-/// Specialized compute keys whose translation and pipeline are being made
-/// in the background (`fmt_later`), by (plan key, spec hash); their count.
-/// Until then their preparations take the run-time variant (`fmt_run_time`).
-static FMT_PENDING: Mutex<Option<std::collections::HashSet<(u64, u64)>>> = Mutex::new(None);
-static FMT_PENDING_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Keys whose background making failed: made in place from then on (which
-/// reports the error).
-static FMT_FAILED: Mutex<Option<std::collections::HashSet<(u64, u64)>>> = Mutex::new(None);
-/// The background jobs, their workers, and [preparations given the run-time
-/// variant, specialized keys queued, made, ns making them, failed, first
-/// uses made in place (no run-time variant ready), run-time variants still
-/// compiling ahead, run-time variants made from the store].
-struct FmtJob {
-	addr: u64,
-	insts: Arc<Vec<rdna::Inst>>,
-	plan: Arc<Plan>,
-	plan_key: u64,
-	spec_hash: u64,
-	spec: Spec,
-	key_spec: Spec,
-}
-static FMT_JOBS: Mutex<std::collections::VecDeque<FmtJob>> =
-	Mutex::new(std::collections::VecDeque::new());
-static FMT_CV: parking_lot::Condvar = parking_lot::Condvar::new();
-static FMT_WORKERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static FMT_STATS: [std::sync::atomic::AtomicU64; 8] =
-	[const { std::sync::atomic::AtomicU64::new(0) }; 8];
-
-/// Whether a specialized key is being made in the background.
-fn fmt_pending(plan_key: u64, spec_hash: u64) -> bool {
-	FMT_PENDING_N.load(std::sync::atomic::Ordering::Acquire) != 0
-		&& FMT_PENDING
-			.lock()
-			.as_ref()
-			.is_some_and(|s| s.contains(&(plan_key, spec_hash)))
-}
-
-/// Whether making a specialized key in the background failed.
-fn fmt_failed(plan_key: u64, spec_hash: u64) -> bool {
-	FMT_STATS[4].load(std::sync::atomic::Ordering::Relaxed) != 0
-		&& FMT_FAILED
-			.lock()
-			.as_ref()
-			.is_some_and(|s| s.contains(&(plan_key, spec_hash)))
-}
-
-/// The run-time variant of a compute stage whose buffers `specialized` (a
-/// bit per resource) were specialized to their one format and whose
-/// specialized translation is missing: its translation when it and its
-/// pipeline are made, or when the store holds its pipeline (else None: the
-/// specialized one is made in place). `key_spec` is the specialized key
-/// spec, `code_base` the dispatch's.
-#[allow(clippy::too_many_arguments)]
-fn fmt_run_time(
-	key_spec: &Spec,
-	specialized: u64,
-	plan_key: u64,
-	addr: u64,
-	insts: &[rdna::Inst],
-	plan: &Arc<Plan>,
-	code_base: u64,
-) -> Option<Arc<Translated>> {
-	let mut rt = key_spec.clone();
-	for (i, r) in rt.resources.iter_mut().enumerate().take(64) {
-		if specialized & (1 << i) != 0 {
-			*r = ResSpec::Buffer {
-				format: translate::FORMAT_RT,
-				dst_sel: 0,
-			};
-		}
-	}
-	let h = {
-		let mut h = std::collections::hash_map::DefaultHasher::new();
-		rt.hash(&mut h);
-		h.finish()
-	};
-	let t = LOCAL_TRANSLATIONS
-		.with(|c| c.borrow().get(&(plan_key, h)).cloned())
-		.or_else(|| {
-			TRANSLATIONS
-				.lock()
-				.as_ref()
-				.and_then(|m| m.get(&(plan_key, h)).cloned())
-		});
-	if let Some(t) = &t {
-		if t.spec != rt {
-			return None;
-		}
-		if super::exec::compute_pipe_ready(t) {
-			return Some(t.clone());
-		}
-		// (Its pipeline still compiling ahead of use, as after a level load:
-		// the dispatch waits for that compile, begun earlier, instead of
-		// compiling the specialized one where it stands.)
-		if super::exec::compute_pipe_in_flight(t) {
-			FMT_STATS[6].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-			return Some(t.clone());
-		}
-	}
-	// Its pipeline in the store, as the launcher's shader preparation leaves
-	// the run-time variants (it cannot know the formats dispatches bind):
-	// made from its binaries in milliseconds instead of a compile of the
-	// specialized key where the dispatch stands (2026-11-11: 1,032 of a
-	// prepared session's 1,080 compute first uses). Both push modes are
-	// looked up before translating.
-	if !super::exec::compute_key_stored(plan_key ^ h.rotate_left(1)) {
-		// (Diagnosis, DS_FMT_MISS_TRACE=1: the preparation's guess for the same program
-		// against the run-time variant looked up.)
-		static LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-		let limit = *LIMIT.get_or_init(|| {
-			match std::env::var("DS_FMT_MISS_TRACE")
-				.ok()
-				.and_then(|v| v.parse::<u32>().ok())
-			{
-				Some(1) => 24,
-				Some(n) => n,
-				None => 0,
-			}
-		});
-		if limit > 0 {
-			static N: std::sync::atomic::AtomicU32 =
-				std::sync::atomic::AtomicU32::new(0);
-			if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < limit {
-				let code_hash = plan_key
-					^ (rt.user_sgprs as u64) << 48
-					^ (rt.user_base as u64) << 56;
-				let mut g = guess_compute_spec(
-					0,
-					insts,
-					plan,
-					code_hash,
-					rt.cs_rsrc2,
-					rt.cs_local_size,
-				);
-				if g.lod_stats && !g.batched && cs_lod_rotation() && !rt.lod_stats {
-					g.lod_stats = false;
-					g.lod_lean = false;
-				}
-				let gh = {
-					let mut x =
-						std::collections::hash_map::DefaultHasher::new();
-					g.hash(&mut x);
-					x.finish()
-				};
-				let stored = super::exec::compute_key_stored(
-					plan_key ^ gh.rotate_left(1),
-				);
-				crate::info!(
-					"fmt miss: cs {addr:#x} code {code_hash:#x} rsrc2 {:#x} local {:?} user_base {}: guess stored {stored}, guess == run-time {}; differs: {}",
-					rt.cs_rsrc2,
-					rt.cs_local_size,
-					rt.user_base,
-					g == rt,
-					super::exec::spec_diff(&g, &rt)
-				);
-				// (`DS_FMT_MISS_SPEC=1`: the run-time variant's whole spec, to set
-				// beside the preparation's `prep
-				// obj:` line, `DS_CB_OBJ`.)
-				if std::env::var("DS_FMT_MISS_SPEC").ok().as_deref() == Some("1") {
-					crate::info!(
-						"fmt miss spec: cs {addr:#x} code {code_hash:#x}: {rt:?}"
-					);
-				}
-			}
-		}
-		return None;
-	}
-	let t = match t {
-		Some(t) => t,
-		None => {
-			let mut spec = rt.clone();
-			spec.code_base = code_base;
-			let t = translate_kept(addr, insts, plan, plan_key, h, &spec, rt).ok()?;
-			LOCAL_TRANSLATIONS
-				.with(|c| c.borrow_mut().insert((plan_key, h), t.clone()));
-			t
-		}
-	};
-	if !super::exec::compute_pipe_stored(&t) {
-		return None;
-	}
-	FMT_STATS[7].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-	Some(t)
-}
-
-/// Queues a specialized key's translation and pipeline (false when it is
-/// already queued); its preparations take the run-time variant until both
-/// are made.
-fn fmt_later(job: FmtJob) -> bool {
-	use std::sync::atomic::Ordering;
-	{
-		let mut g = FMT_PENDING.lock();
-		if !g.get_or_insert_with(std::collections::HashSet::new)
-			.insert((job.plan_key, job.spec_hash))
-		{
-			return false;
-		}
-		FMT_PENDING_N.fetch_add(1, Ordering::AcqRel);
-	}
-	FMT_STATS[1].fetch_add(1, Ordering::Relaxed);
-	FMT_JOBS.lock().push_back(job);
-	// Two workers below normal priority (an area's first uses come
-	// together; the largest programs take seconds).
-	while FMT_WORKERS.load(Ordering::Relaxed) < 2 {
-		let i = FMT_WORKERS.fetch_add(1, Ordering::Relaxed);
-		if i >= 2 {
-			break;
-		}
-		let name = format!("gpu-fmt{i}");
-		let _ = crate::thread::spawn_host(
-			&name.clone(),
-			8 << 20,
-			Box::new(move || fmt_worker(name)),
-		);
-	}
-	FMT_CV.notify_one();
-	true
-}
-
-fn fmt_worker(name: String) {
-	use std::sync::atomic::Ordering;
-	crate::log::set_thread_name(&name);
-	unsafe {
-		windows_sys::Win32::System::Threading::SetThreadPriority(
-			windows_sys::Win32::System::Threading::GetCurrentThread(),
-			windows_sys::Win32::System::Threading::THREAD_PRIORITY_BELOW_NORMAL,
-		);
-	}
-	loop {
-		let j = {
-			let mut g = FMT_JOBS.lock();
-			loop {
-				if let Some(j) = g.pop_front() {
-					break j;
-				}
-				FMT_CV.wait(&mut g);
-			}
-		};
-		let t = std::time::Instant::now();
-		let r = translate_kept(
-			j.addr,
-			&j.insts,
-			&j.plan,
-			j.plan_key,
-			j.spec_hash,
-			&j.spec,
-			j.key_spec,
-		)
-		.and_then(|tr| {
-			super::exec::precompile_translation(&tr, j.addr)
-				.ok_or_else(|| "pipeline creation failed".to_string())
-		});
-		match r {
-			Ok(_) => {
-				FMT_STATS[2].fetch_add(1, Ordering::Relaxed);
-				FMT_STATS[3].fetch_add(
-					t.elapsed().as_nanos() as u64,
-					Ordering::Relaxed,
-				);
-			}
-			// (Its next preparation makes it in place and reports why.)
-			Err(e) => {
-				FMT_FAILED
-					.lock()
-					.get_or_insert_with(std::collections::HashSet::new)
-					.insert((j.plan_key, j.spec_hash));
-				if FMT_STATS[4].fetch_add(1, Ordering::Relaxed) < 8 {
-					crate::warn!(
-						"gpu: making cs {:#x}'s specialized translation in the background failed: {e}",
-						j.addr
-					);
-				}
-			}
-		}
-		if FMT_PENDING
-			.lock()
-			.as_mut()
-			.is_some_and(|s| s.remove(&(j.plan_key, j.spec_hash)))
-		{
-			FMT_PENDING_N.fetch_sub(1, Ordering::AcqRel);
-		}
-	}
-}
-
-/// Status line: first uses of specialized compute keys.
-pub fn fmt_line() -> String {
-	let v: Vec<u64> = FMT_STATS
-		.iter()
-		.map(|c| c.load(std::sync::atomic::Ordering::Relaxed))
-		.collect();
-	if v.iter().all(|&x| x == 0) {
-		return String::new();
-	}
-	format!(
-		"    compute keys specialized to one format, first uses: {} made in the background ({} made, {:.1} s; {} failed; {} pending now), {} preparations ran the run-time variant meanwhile ({} of them with its pipeline still compiling ahead; {} first uses made it from the store); {} made in place (no run-time variant)\n",
-		v[1],
-		v[2],
-		v[3] as f64 / 1e9,
-		v[4],
-		FMT_PENDING_N.load(std::sync::atomic::Ordering::Relaxed),
-		v[0],
-		v[6],
-		v[7],
-		v[5]
-	)
 }
 
 /// `tune prep_memo` (diagnosis): stage preparations memoized by key during
@@ -5802,9 +5492,6 @@ fn prepare(
 	} else {
 		0
 	};
-	// Buffers specialized to their one format (a bit per resource):
-	// `fmt_run_time` while their translation is missing.
-	let mut specialized = 0u64;
 	for (i, res) in plan.resources.iter().enumerate() {
 		let mut w = [0u32; 8];
 		let src = match res.dwords.first() {
@@ -5863,9 +5550,6 @@ fn prepare(
 					// format: GPU busy -1.5% at the vista and -1.9% at Doran,
 					// frames +0.6-0.7%, FINDINGS.md 2026-11-06.)
 					if single_format(code_hash, i, v.format, v.dst_sel) {
-						if i < 64 {
-							specialized |= 1 << i;
-						}
 						(v.format, v.dst_sel)
 					} else {
 						(translate::FORMAT_RT, 0)
@@ -6141,72 +5825,23 @@ fn prepare(
 	let tr = if let Some(t) = fast_hit {
 		t
 	} else {
-		// (A specialized key being made in the background is missing until
-		// its pipeline is made too.)
-		let pending = specialized != 0 && fmt_pending(plan_key, spec_hash);
-		let cached = if pending {
-			None
-		} else {
-			LOCAL_TRANSLATIONS
-				.with(|c| c.borrow().get(&(plan_key, spec_hash)).cloned())
-				.or_else(|| {
-					let t = TRANSLATIONS.lock().as_ref().and_then(|m| {
-						m.get(&(plan_key, spec_hash)).cloned()
-					})?;
-					LOCAL_TRANSLATIONS.with(|c| {
-						c.borrow_mut()
-							.insert((plan_key, spec_hash), t.clone())
-					});
-					Some(t)
-				})
-		};
-		// A first use of a specialized key: the run-time variant runs while
-		// the specialized translation and pipeline are made in the
-		// background, when its own pipeline is made (instead of the command
-		// processor stopping for them: 370-570 ms per particle program,
-		// FINDINGS.md 2026-11-06 morning).
-		let run_time = match (&cached, &key_spec) {
-			(None, Some(ks))
-				if specialized != 0
-					&& spec.stage == Stage::Compute
-					&& !fmt_failed(plan_key, spec_hash) =>
-			{
-				fmt_run_time(
-					ks,
-					specialized,
-					plan_key,
-					addr,
-					&insts,
-					&plan,
-					spec.code_base,
-				)
-			}
-			_ => None,
-		};
-		if let (Some(_), Some(ks)) = (&run_time, &key_spec) {
-			FMT_STATS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-			if !pending {
-				let queued = fmt_later(FmtJob {
-					addr,
-					insts: insts.0.clone(),
-					plan: (*plan).clone(),
-					plan_key,
-					spec_hash,
-					spec: spec.clone(),
-					key_spec: ks.clone(),
+		let cached = LOCAL_TRANSLATIONS
+			.with(|c| c.borrow().get(&(plan_key, spec_hash)).cloned())
+			.or_else(|| {
+				let t = TRANSLATIONS
+					.lock()
+					.as_ref()
+					.and_then(|m| m.get(&(plan_key, spec_hash)).cloned())?;
+				LOCAL_TRANSLATIONS.with(|c| {
+					c.borrow_mut().insert((plan_key, spec_hash), t.clone())
 				});
-				if queued && super::tune::precompile() > 0 {
-					super::precompile::first_translation(
-						addr, &insts, &plan, code_hash, ks,
-					);
-				}
-			}
-		} else if cached.is_none() && specialized != 0 && spec.stage == Stage::Compute {
-			FMT_STATS[5].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-		}
-		let t = match (cached, run_time) {
-			(Some(t), _) | (None, Some(t)) => t,
-			(None, None) => {
+				Some(t)
+			});
+		// A first use, a specialized key's too, is translated where it stands: no other
+		// translation runs in its place.
+		let t = match cached {
+			Some(t) => t,
+			None => {
 				if spec.stage == Stage::Compute && super::tune::precompile() > 0 {
 					if let Some(ks) = &key_spec {
 						super::precompile::first_translation(
