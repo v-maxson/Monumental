@@ -3593,8 +3593,10 @@ This happens when other software takes that range. Restart the PC and try again.
 			),
 		);
 		// The pipelines the shader list and the preparation left out (every program's
-		// guess), made while the game plays.
-		gpu::compbench::background(cfg.source.clone(), 2);
+		// guess), made while the game plays (`DS_BACKGROUND_PREP=0`: not made, an A/B).
+		if std::env::var("DS_BACKGROUND_PREP").as_deref() != Ok("0") {
+			gpu::compbench::background(cfg.source.clone(), 2);
+		}
 	}
 	// (Its driver reads the log from here on; the title reads the tour's automation at its
 	// boot.) (`DS_ZAR_THREADS=<n>`: threads that decompress one large read of a `.zar`
