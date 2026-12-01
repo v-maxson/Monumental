@@ -1,13 +1,9 @@
-//! The Shaders page: the game's shaders prepared ahead, in two steps: the game plays by itself in
-//! the background to learn them (`dsport --prepare-play newgame`, then `tour`: a new game, then
-//! every level with its walks, fights and boss; no window, no sound, the player's controllers,
-//! keyboard and mouse left alone; its saves and settings its own), and beside the play, on the
-//! CPU it leaves idle, every compute program of the game's shader files is compiled into the
-//! player's own pipeline store (`--precompile-all` on its own when the new game cannot be
-//! played). Its progress, a stop that lets the current step end, and the option to prepare them
-//! when Play is pressed the first time. Prepared shaders hold for one graphics card and driver
-//! (prepared.txt records them, played.txt the self-play's stages) and for the game's translation of
-//! them: a new driver, or a version of the port that translates the shaders differently (`dsport
+//! The Shaders page: the game's shaders prepared ahead: after a check that this PC keeps them
+//! from one session to the next, the game's shader list is compiled into the player's own
+//! pipeline store (`dsport --precompile-all`). Its progress, a stop that lets the step end, and
+//! the option to prepare them when Play is pressed the first time. Prepared shaders hold for one
+//! graphics card and driver (prepared.txt records them) and for the game's translation of them:
+//! a new driver, or a version that translates the shaders differently (`dsport
 //! --translation-fingerprint`, checked once at start on a thread of its own), asks for another
 //! preparation.
 
@@ -28,7 +24,7 @@ pub const TIMER: usize = 3;
 /// The timer that waits for the translation check (`start_check`).
 pub const CHECK_TIMER: usize = 4;
 
-/// The self-play's exit status when the stop file ended it (`prepplay::EXIT_STOPPED`).
+/// A step's exit status when the stop file ended it (`prepplay::EXIT_STOPPED`).
 const STAGE_STOPPED: i32 = 12;
 /// The game's exit status when another session holds the player's data folder
 /// (`main::EXIT_RUNNING`): the step did not run.
@@ -40,17 +36,12 @@ const STAGE_HUNG: i32 = 14;
 const STAGE_DISK_FULL: i32 = 15;
 /// The shaders folder refuses writes (`prepplay::EXIT_UNWRITABLE`): the preparation ends there.
 const STAGE_UNWRITABLE: i32 = 16;
-/// A levels part's session ended at a level's start for video memory (`prepplay::EXIT_CONTINUE`):
-/// the part goes on in a new session from that level.
-const STAGE_CONTINUE: i32 = 17;
-/// Such new sessions in a preparation at most (each takes a minute or so of loading).
-const MAX_CONTINUES: u8 = 40;
 
 /// Whether a step's exit status is worth one more try: the graphics device lost
 /// (`main::EXIT_DEVICE_LOST`, 5), memory exhausted (`EXIT_MEMORY`, 7), hung (14) or a crash (a
-/// status the game does not give itself). Not: played (0), stopped (12), could not go on (13: it
-/// would stop there again), the drive full (15), the game files, the CPU, a start too early, no
-/// graphics card (3, 8, 10, 11), the game's modules not loaded (`EXIT_START`, 0xD502).
+/// status the game does not give itself). Not: done (0), stopped (12), could not go on (13), the
+/// drive full (15), the game files, the CPU, a start too early, no graphics card (3, 8, 10, 11),
+/// the game's modules not loaded (`EXIT_START`, 0xD502).
 fn worth_retry(code: i32) -> bool {
 	!matches!(
 		code,
@@ -620,17 +611,11 @@ fn run_pending(app: &mut App, why: &str) {
 	}
 }
 
-/// The preparation's steps, in order (the compute step only when the new game failed).
+/// The preparation's steps.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Step {
-	/// The compute programs compiled on their own (`--precompile-all`).
+	/// The shader list compiled (`--precompile-all`).
 	Compute,
-	/// The game plays a new game by itself (`--prepare-play newgame`).
-	NewGame,
-	/// The game visits the i-th of `LEVEL_PARTS` parts of its levels by itself (`--prepare-play
-	/// tour --prepare-chunk i/n`, the save `NewGame` made): each part its own session, so that
-	/// the memory a session's level changes take stays bounded.
-	Levels(u8),
 	/// The check before the first preparation on a card and driver (`--pb-check write`, then
 	/// `read` in the next process): that what one process stores the next one takes without
 	/// compiling (the other PC's driver refused 259 of the 262 pipelines its preparation had
@@ -640,9 +625,6 @@ pub enum Step {
 	CheckWrite,
 	CheckRead,
 }
-
-/// The levels' parts (sessions).
-const LEVEL_PARTS: u8 = 3;
 
 /// A step's attempts in a preparation when it fails for the PC's sake (`worth_retry`): two more
 /// tries (one until 2026-11-21: the other PC's last part hung, ran again, met NVIDIA's compiler
@@ -668,26 +650,6 @@ fn crashed_lines(app: &App) -> usize {
 		.sum()
 }
 
-/// Whether the compute list is made for this translation, card and driver, as the steps' order
-/// decides it: never when the store could not be judged at the preparation's start
-/// (`untrusted`), as its marker may describe pipelines the store no longer serves.
-fn compute_done(app: &App) -> bool {
-	!app.shaders.untrusted && compute_state(app).0
-}
-
-/// The steps' times on the development PC (2026-11-20 night: the whole preparation through the
-/// launcher on a fresh store, 52.6 minutes: the new game 401 s, the compute step 1,111 s on 23
-/// threads, the levels' parts 373, 684 and 585 s): the yardsticks of the whole preparation's
-/// estimate (`estimate`). The preparation has no deadline since 2026-11-20 (the user: slower PCs
-/// get every level and every compute program too, warned of the time): it plays every level and
-/// makes the whole compute list. Since 2026-11-20 evening the compute step comes between the new
-/// game and the levels: the list's rest (what the new game's play left) on its own, so that the
-/// levels' first dispatches find their pipelines in the store.
-const REF_NEWGAME: f64 = 401.0;
-const REF_PART: f64 = 547.0;
-const REF_COMPUTE: f64 = 1111.0;
-/// The aim for the whole preparation: past it (and a tenth) the page says this PC takes longer.
-const AIM_SECS: f64 = 3600.0;
 /// A step whose progress has not changed for this long is ended (a backstop: the steps end
 /// themselves sooner when nothing moves in them, `prepplay::watch_hangs` and the compute step's
 /// watch; 45 minutes until 2026-11-20).
@@ -709,45 +671,6 @@ fn kill_step(c: &mut Child) {
 	}
 }
 
-impl Step {
-	/// The self-play stage (None: the compute step).
-	fn stage(self) -> Option<&'static str> {
-		match self {
-			Step::Compute | Step::CheckWrite | Step::CheckRead => None,
-			Step::NewGame => Some("newgame"),
-			Step::Levels(_) => Some("tour"),
-		}
-	}
-
-	/// The session's time limit (a stage that hangs ends; generous: a slower PC's parts take
-	/// hours, and the progress watchdog, `STALL_SECS`, ends a hung one long before).
-	fn seconds(self) -> u64 {
-		match self {
-			Step::Compute | Step::CheckWrite | Step::CheckRead => 0,
-			Step::NewGame => 4 * 3600,
-			Step::Levels(_) => 8 * 3600,
-		}
-	}
-
-	/// The step's time on the development PC (`REF_*`).
-	fn yardstick(self) -> f64 {
-		match self {
-			Step::Compute => REF_COMPUTE,
-			Step::CheckWrite | Step::CheckRead => 10.0,
-			Step::NewGame => REF_NEWGAME,
-			Step::Levels(_) => REF_PART,
-		}
-	}
-
-	/// Its number among the self-play's steps (1 the new game).
-	fn number(self) -> u8 {
-		match self {
-			Step::Levels(i) => i + 1,
-			_ => 1,
-		}
-	}
-}
-
 #[derive(Default)]
 pub struct Page {
 	status: usize,
@@ -766,19 +689,8 @@ pub struct Page {
 	stopping: Option<Instant>,
 	/// The game starts once the stop is done.
 	then_play: bool,
-	/// When this preparation began and the levels parts' times in it (the estimate,
-	/// `estimate`).
-	prep_started: Option<Instant>,
-	part_secs: Vec<f64>,
 	/// The progress file's contents last seen and when they changed (`STALL_SECS`).
 	progress_seen: Option<(String, Instant)>,
-	/// The slower-PC note was shown in the launcher's status line (once a preparation).
-	slow_noted: bool,
-	/// The compute step's time (the estimate's speed before a part of the levels is played)
-	/// and the step after it (the levels' next part; None: the compute step is the
-	/// last, after a new game that could not be played).
-	compute_secs: Option<f64>,
-	after_compute: Option<Step>,
 	/// Each step's failed attempts in this preparation (hung, crashed, the device lost,
 	/// memory: `worth_retry`), up to `MAX_ATTEMPTS`; a crash that added a pipeline to
 	/// the compiler-crash list (`crashed_lines`) is not counted, as the next attempt
@@ -787,33 +699,17 @@ pub struct Page {
 	/// The compiler-crash list's length when the running step began, and the attempts begun
 	/// again for such crashes in this preparation (`MAX_CRASH_RETRIES`).
 	crashed_at_begin: usize,
-	/// The new game runs again without its background compute list
-	/// (`DS_PREPARE_BACKGROUND=0`): set when an attempt of it ended in the driver's
-	/// shader compiler. The list's compiles run in the game's own process, so a crash
-	/// among them cost the whole new game (2026-11-21 night, an injected crash in one
-	/// pipeline of 4,000: four attempts lost after 771, 35, 197 and 133 s, every crash
-	/// in a list worker); the compute step after it makes the list in a process of its
-	/// own, begun again where it was.
-	newgame_no_list: bool,
 	crash_retries: u8,
 	/// A preparation asked for while the game's check had not answered (its `play_after`):
 	/// begun by the check's timer once the answer comes (`check_tick`), so that the
 	/// store is judged with the check's translation (the other PC, 2026-11-21: Prepare
-	/// pressed 27 s into its 50 s check left an old marker trusted, the compute step
-	/// was skipped and the levels compiled it).
+	/// pressed 27 s into its 50 s check left an old marker trusted and the compute step
+	/// was skipped).
 	pending_start: Option<bool>,
 	/// Play pressed while the game's check had not answered: Play runs again once it answers
 	/// (`defer_play`, `check_tick`), so that it judges the store with the check's translation.
 	pending_play: bool,
-	/// The step begins again after a crash or a hang: a levels part goes on from the level its
-	/// last attempt reached (`<progress>.resume`, the game's), which `begin` keeps.
-	resuming: bool,
-	/// Levels parts gone on in a new session for video memory in this preparation
-	/// (`STAGE_CONTINUE`, at most `MAX_CONTINUES`).
-	continues: u8,
-	/// The step the preparation goes on with after its check, and the check's round (2: again,
-	/// with the store turned to cache data).
-	after_check: Option<Step>,
+	/// The check's round (2: again, with the store turned to cache data).
 	check_round: u8,
 	/// A step begun again at this time: it met its own previous step's session still ending
 	/// (the one-session lock), `retries` times so far.
@@ -885,18 +781,6 @@ fn marker(app: &App) -> PathBuf {
 	app.paths.shaders().join("prepared.txt")
 }
 
-/// The self-play's stages and how they ended (`record`).
-/// Whether sessions recorded the pipelines they used (`gpu::pipeuse`'s file beside the
-/// shader-spec store).
-fn has_usage(app: &App) -> bool {
-	std::fs::metadata(app.paths.shaders().join("shader-specs.txt.used"))
-		.is_ok_and(|m| m.len() > 0)
-}
-
-fn played_file(app: &App) -> PathBuf {
-	app.paths.shaders().join("played.txt")
-}
-
 /// The translation, card and driver the store's compiled pipelines were made for (written at
 /// each preparation's start, `retire_stale_store`).
 fn store_identity_file(app: &App) -> PathBuf {
@@ -905,7 +789,7 @@ fn store_identity_file(app: &App) -> PathBuf {
 
 /// At a preparation's start: the store's compiled pipelines set aside when they were made for
 /// another translation, card or driver (the identity recorded at the last preparation's start,
-/// else the prepared marker's, else the self-play record's). They are of no use then (each would
+/// else the prepared marker's). They are of no use then (each would
 /// be compiled again at its first use), and the preparation's steps take a pipeline the store
 /// holds as made (`compbench::work_list`: after a driver update or a new version nothing would
 /// have been made again, the release review of 2026-11-20). The folder is renamed (at once)
@@ -931,7 +815,7 @@ fn retire_stale_store(app: &App) -> bool {
 			.map(|(_, v)| v.clone())
 			.unwrap_or_default()
 	};
-	let recorded = [store_identity_file(app), marker(app), played_file(app)]
+	let recorded = [store_identity_file(app), marker(app)]
 		.into_iter()
 		.map(|f| read_kv(&f))
 		.find(|kv| !kv.is_empty());
@@ -1080,32 +964,6 @@ fn retire_stale_store(app: &App) -> bool {
 	true
 }
 
-/// The resume record (`<progress>.resume`, the game's: `chunk=i/n`, `level=k`) moved one level on:
-/// a part that hung at a level goes on from the next one.
-fn resume_next_level(app: &App) {
-	let f = progress_file(app).with_extension("resume");
-	let Ok(t) = std::fs::read_to_string(&f) else {
-		return;
-	};
-	let out: String = t
-		.lines()
-		.map(|l| {
-			match l.trim()
-				.strip_prefix("level=")
-				.and_then(|v| v.parse::<u64>().ok())
-			{
-				Some(k) => format!("level={}\n", k + 1),
-				None => format!("{l}\n"),
-			}
-		})
-		.collect();
-	let _ = std::fs::write(&f, out);
-	log(
-		app,
-		"the part that hung goes on from the level after the one it hung in",
-	);
-}
-
 /// Whether the game keeps the driver's pipeline binaries (unless `DS_PIPELINE_BINARIES=0`, as the
 /// game's `vk::pipeline_binaries` decides; cache data then).
 fn binaries_form() -> bool {
@@ -1228,19 +1086,7 @@ fn compute_state(app: &App) -> (bool, String) {
 	}
 }
 
-/// How the self-play went (played.txt): the new game's end, the levels' parts played, the last
-/// part's end (0: played to its end or to the preparation's time, 3: stopped, other: it could
-/// not go on); for this game version's translation, this card and driver (else nothing).
-#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
-struct Played {
-	newgame: Option<i32>,
-	parts: u8,
-	tour: Option<i32>,
-	/// The preparation's time ran out before the last part ended (the latest levels left).
-	cut: bool,
-}
-
-/// The translation, card and driver the self-play's record holds for.
+/// The translation, card and driver now.
 fn identity() -> (String, String, String) {
 	let translation = match checked_translation() {
 		Some(Ok(t)) => t,
@@ -1260,28 +1106,6 @@ fn identity() -> (String, String, String) {
 		Ok(g) => (translation, g.name, g.driver.to_string()),
 		Err(_) => (translation, String::new(), String::new()),
 	}
-}
-
-/// The preparation's rules in a translation fingerprint (its last part, `r9`): what the self-play
-/// learned holds while they stay, across drivers and versions that translate differently.
-fn rules_of(t: &str) -> &str {
-	t.rsplit('-')
-		.next()
-		.filter(|r| r.starts_with('r'))
-		.unwrap_or(t)
-}
-
-/// The self-play played to its end for this card and the preparation's rules.
-fn played_complete(p: &Played) -> bool {
-	p.newgame == Some(0) && p.tour.is_some_and(|c| c != STAGE_STOPPED)
-}
-
-/// The self-play's attempt ended for this card and the preparation's rules: played to its end, or
-/// a new game that could not go on (twice: the compute step then made what it could). A stale
-/// store then needs the compile alone (the review of 2026-11-21: after such a new game, a refusal
-/// or a new driver replayed it).
-fn played_ended(p: &Played) -> bool {
-	played_complete(p) || p.newgame.is_some_and(|c| c != 0 && c != STAGE_STOPPED)
 }
 
 /// The record of a preparation that could not finish (`record_outcome`): Play starts the game
@@ -1319,101 +1143,6 @@ fn outcome(app: &App) -> Option<String> {
 		&& get("device") == device
 		&& get("driver") == driver)
 		.then(|| get("why"))
-}
-
-fn played(app: &App) -> Played {
-	let kv = read_kv(&played_file(app));
-	let get = |k: &str| {
-		kv.iter()
-			.find(|(x, _)| x == k)
-			.map(|(_, v)| v.clone())
-			.unwrap_or_default()
-	};
-	// (For this card and the preparation's rules: a new driver or a version that translates
-	// differently keeps what the self-play learned, its pipelines made again by the compute
-	// step.)
-	let (translation, device, _) = identity();
-	if kv.is_empty()
-		|| get("device") != device
-		|| (!translation.is_empty()
-			&& rules_of(&get("translation")) != rules_of(&translation))
-	{
-		return Played::default();
-	}
-	let code = |k: &str| get(k).parse::<i32>().ok();
-	Played {
-		newgame: code("newgame"),
-		parts: get("parts").parse().unwrap_or(0),
-		tour: code("tour"),
-		cut: get("cut") == "1",
-	}
-}
-
-/// The self-play's record changed by `f` (with the translation, card and driver now).
-fn record(app: &App, f: impl FnOnce(&mut Played)) {
-	let mut p = played(app);
-	f(&mut p);
-	let (translation, device, driver) = identity();
-	// (The check gave no answer: the record keeps what it held, never an empty translation,
-	// card or driver, which the next start read as another version and played
-	// everything again; the review of 2026-11-21 night.)
-	let old = read_kv(&played_file(app));
-	let keep = |now: String, k: &str| {
-		if now.is_empty() {
-			old.iter()
-				.find(|(x, _)| x == k)
-				.map(|(_, v)| v.clone())
-				.unwrap_or_default()
-		} else {
-			now
-		}
-	};
-	let (translation, device, driver) = (
-		keep(translation, "translation"),
-		keep(device, "device"),
-		keep(driver, "driver"),
-	);
-	let line = |v: Option<i32>| v.map_or(String::new(), |c| c.to_string());
-	let t = format!(
-		"# The game's self-play that learned the shaders (dsport --prepare-play); written by the launcher\n# (0: played to its end, {STAGE_STOPPED}: stopped, other: it could not go on; parts: the levels' parts played; cut: the time ran out first)\nnewgame = {}\nparts = {}\ntour = {}\ncut = {}\ntranslation = {translation}\ndriver = {driver}\ndevice = {device}\n",
-		line(p.newgame),
-		p.parts,
-		line(p.tour),
-		p.cut as u8,
-	);
-	write_record(&played_file(app), &t);
-}
-
-/// The prepared marker as the launcher writes it when the self-play's last part ended without
-/// one: the date, this card and driver and this version's translation (`compute_state`'s keys).
-fn write_marker(app: &App) {
-	let (translation, device, driver) = identity();
-	if translation.is_empty() || device.is_empty() {
-		return;
-	}
-	let t = format!(
-		"# The game's shaders prepared ahead; written by the launcher (the self-play's last part ended without marking them)\ndate = {}\nprograms = unknown\ndevice = {device}\ndriver = {driver}\ntranslation = {translation}\n",
-		utc_stamp()
-	);
-	write_record(&marker(app), &t);
-}
-
-/// Whether `dir` holds a character's save within `depth` levels (a `SAVEDATA...PlayerProfile...`
-/// folder with its `USR-DATA` file: the saves folder itself is made at every session's start,
-/// and the options' save at the first boot, before any character).
-fn has_save(dir: &std::path::Path, depth: u32) -> bool {
-	let Ok(rd) = std::fs::read_dir(dir) else {
-		return false;
-	};
-	rd.flatten().any(|e| {
-		let p = e.path();
-		if !p.is_dir() {
-			return false;
-		}
-		(e.file_name().to_string_lossy().contains("PlayerProfile")
-			&& p.join("USR-DATA").is_file())
-			|| (depth > 0 && has_save(&p, depth - 1))
-	})
 }
 
 /// Now as `YYYYMMDD-HHMMSS` (UTC).
@@ -1475,8 +1204,7 @@ fn record_check(app: &App, result: &str) {
 /// The note when preparing cannot help on this PC.
 const NO_HELP: &str = "This PC's graphics driver does not keep compiled shaders from one session to the next, so preparing them cannot help here. The game compiles each shader the first time it needs it.";
 
-/// Whether the shaders are prepared for this graphics card and driver (the compute shaders, and
-/// the self-play played or tried to its end); the status line.
+/// Whether the shaders are prepared for this graphics card and driver; the status line.
 pub fn state(app: &App) -> (bool, String) {
 	// (The game's program of another version: nothing prepared with it, Play starts the game.)
 	if let Some(t) = version_mismatch() {
@@ -1497,47 +1225,7 @@ pub fn state(app: &App) -> (bool, String) {
 			),
 		);
 	}
-	let (ok, text) = compute_state(app);
-	if !ok {
-		// (A new driver or version: the self-play's learning holds, only the compile is
-		// redone.)
-		if app.game.ok
-			&& played_ended(&played(app))
-			&& text.ends_with("Prepare them again.")
-		{
-			return (
-				false,
-				text.replace(
-					"Prepare them again.",
-					"Prepare now compiles them again, without the game playing again.",
-				),
-			);
-		}
-		return (ok, text);
-	}
-	let ended = |c: Option<i32>| c.is_some_and(|c| c != STAGE_STOPPED);
-	let p = played(app);
-	match (p.newgame, p.tour) {
-		(Some(0), Some(0)) if !p.cut => (true, text),
-		(Some(0), Some(0)) => (
-			true,
-			format!("{text} The latest levels are left to their first visits."),
-		),
-		// (A stage that could not go on: what it learned is kept, and play learns the
-		// rest.)
-		(Some(c), _) if c != 0 && ended(Some(c)) => (
-			true,
-			format!("{text} Some graphics shaders could not be learned ahead."),
-		),
-		(Some(0), t) if ended(t) => (
-			true,
-			format!("{text} Some graphics shaders could not be learned ahead."),
-		),
-		_ => (
-			false,
-			"The shaders are partly prepared. Prepare now finishes them.".into(),
-		),
-	}
+	compute_state(app)
 }
 
 pub fn prepared(app: &mut App) -> bool {
@@ -1565,7 +1253,7 @@ pub fn build(app: &mut App) {
 	let b: Builder = app.builder();
 	unsafe {
 		let r = (16, 62, 748, 62);
-		app.put(2, b.label("The game compiles each shader the first time it needs it, which makes play stutter. Preparing them here lets the game play by itself in the background: a new game, then every level with its enemies and bosses. Nothing of it shows or sounds, but the graphics card is busy. It takes about an hour once on a fast PC, and longer on others. This page then says how long.", r, -1), r);
+		app.put(2, b.label("The game compiles each shader the first time it needs it, which makes play stutter. Preparing compiles the shaders the game uses ahead, once for this graphics card and driver: about 5 minutes on a fast PC, longer on others. The rest are compiled in the background while you play.", r, -1), r);
 		let r = (16, 134, 748, 40);
 		app.shaders.status = app.put(2, b.label("", r, -1), r) as usize;
 		let r = (16, 178, 748, 20);
@@ -1660,9 +1348,7 @@ pub fn stopping(app: &App) -> bool {
 	app.shaders.stopping.is_some()
 }
 
-/// Starts the preparation (`play_after`: the game starts when it is done) at its first step not
-/// done: the compute shaders unless they are prepared, then the self-play's stages not played
-/// (all three again when everything is done: Prepare now).
+/// Starts the preparation (`play_after`: the game starts when it is done).
 pub fn start(app: &mut App, play_after: bool) {
 	// (Not without the game's files: it ended with "an error (code 3)", 2026-11-19.)
 	if running(app) || app.running.is_some() || !app.game.ok {
@@ -1721,7 +1407,6 @@ pub fn start(app: &mut App, play_after: bool) {
 	app.shaders.pending_start = None;
 	app.shaders.retry = None;
 	app.shaders.retries = 0;
-	app.shaders.newgame_no_list = false;
 	app.shaders.ended = None;
 	let dir = app.paths.shaders();
 	if let Some(free) = sys::free_space(&dir) {
@@ -1797,30 +1482,7 @@ pub fn start(app: &mut App, play_after: bool) {
 			);
 		}
 	}
-	// (The next part of the levels when the new game was played for this version, card and
-	// driver and the levels are not done; else, and when everything is done, the new game.)
-	let p = played(app);
-	let save = app.paths.cache.join("prepare").join("user").join("saves");
-	// (The self-play played to its end, the compiled pipelines stale: a new driver or version.
-	// The compute step alone makes again everything learned; the game does not play again.)
-	let recompile = played_ended(&p) && !compute_done(app);
-	let first = match p {
-		_ if recompile => Step::Compute,
-		Played {
-			newgame: Some(0),
-			parts,
-			tour,
-			..
-		} if parts < LEVEL_PARTS && tour != Some(0) && has_save(&save, 4) => Step::Levels(parts + 1),
-		_ => Step::NewGame,
-	};
-	// (The compute step before the levels when its list is not made: stopped there before.)
-	let (first, after_compute) = match first {
-		Step::Levels(_) if !compute_done(app) => (Step::Compute, Some(first)),
-		_ => (first, None),
-	};
 	// (The store check first, once a card and driver.)
-	app.shaders.after_check = None;
 	app.shaders.check_round = 1;
 	// (Prepare now pressed on a card and driver recorded as one preparing cannot help: the
 	// check runs again, as the driver or its settings may have changed since; Play
@@ -1840,20 +1502,11 @@ pub fn start(app: &mut App, play_after: bool) {
 			}
 			return;
 		}
-		None => {
-			app.shaders.after_check = Some(first);
-			Step::CheckWrite
-		}
-		_ => first,
+		None => Step::CheckWrite,
+		_ => Step::Compute,
 	};
-	app.shaders.prep_started = Some(Instant::now());
 	app.shaders.attempts.clear();
 	app.shaders.crash_retries = 0;
-	app.shaders.continues = 0;
-	app.shaders.part_secs.clear();
-	app.shaders.slow_noted = false;
-	app.shaders.compute_secs = None;
-	app.shaders.after_compute = after_compute;
 	app.shaders.play_after = play_after;
 	app.shaders.stopping = None;
 	app.shaders.then_play = false;
@@ -1865,16 +1518,11 @@ pub fn start(app: &mut App, play_after: bool) {
 	log(
 		app,
 		&format!(
-			"preparation begun ({}): first step {first:?}{}{}; {} free on the shaders' drive; {} of {} processor threads for compiling; {}",
+			"preparation begun ({}): first step {first:?}{}; {} free on the shaders' drive; {} of {} processor threads for compiling; {}",
 			if play_after {
 				"from Play"
 			} else {
 				"Prepare now"
-			},
-			if recompile {
-				", the compile again only"
-			} else {
-				""
 			},
 			if app.shaders.untrusted {
 				", stored pipelines not trusted"
@@ -1937,47 +1585,21 @@ fn begin(app: &mut App, step: Step) -> bool {
 	let _ = std::fs::remove_file(&progress);
 	let _ = std::fs::remove_file(progress.with_extension("stop"));
 	let _ = std::fs::remove_file(progress.with_extension("health"));
-	// (A part begun again keeps its resume record; a step begun anew starts from its first
-	// level.)
-	if !std::mem::take(&mut app.shaders.resuming) {
-		let _ = std::fs::remove_file(progress.with_extension("resume"));
-	}
 	const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 	const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 	let mut cmd = std::process::Command::new(&exe);
-	match (step, step.stage()) {
-		(Step::CheckWrite, _) => cmd.arg("--pb-check").arg("write"),
-		(Step::CheckRead, _) => cmd.arg("--pb-check").arg("read"),
-		(_, None) => cmd
+	match step {
+		Step::CheckWrite => cmd.arg("--pb-check").arg("write"),
+		Step::CheckRead => cmd.arg("--pb-check").arg("read"),
+		Step::Compute => cmd
 			.arg("--precompile-all")
 			.arg(sys::compute_threads().to_string()),
-		(_, Some(s)) => cmd
-			.arg("--prepare-play")
-			.arg(s)
-			.arg("--seconds")
-			.arg(step.seconds().to_string())
-			.arg("--prepare-threads")
-			.arg(sys::prepare_threads().to_string()),
 	};
-	if let Step::Levels(i) = step {
-		cmd.arg("--prepare-chunk").arg(format!("{i}/{LEVEL_PARTS}"));
-	}
 	cmd.arg("--progress")
 		.arg(&progress)
 		.current_dir(&app.paths.exe_dir);
 	if app.shaders.untrusted {
 		cmd.env("DS_STORE_UNTRUSTED", "1");
-	}
-	// A recompile after a driver or Monumental update (the self-play already ran for this
-	// card): only the pipelines a session has used, any session (`DS_PIPE_RECENT`);
-	// about half of a full precompile was never used and is left to the game's first
-	// use.
-	if step == Step::Compute && played_ended(&played(app)) && has_usage(app) {
-		cmd.env("DS_PRECOMPILE_USED", "1")
-			.env("DS_PIPE_RECENT", "1000000");
-	}
-	if step == Step::NewGame && app.shaders.newgame_no_list {
-		cmd.env("DS_PREPARE_BACKGROUND", "0");
 	}
 	match sys::spawn_in_job(&mut cmd, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS) {
 		Ok(c) => {
@@ -1989,9 +1611,7 @@ fn begin(app: &mut App, step: Step) -> bool {
 			app.shaders.progress_seen = None;
 			let text = match step {
                 Step::CheckWrite | Step::CheckRead => "Preparing the shaders: first a check that this PC keeps them from one session to the next...".to_string(),
-                Step::Compute => "Preparing the compute shaders: reading the game's shader files...".to_string(),
-                Step::NewGame => format!("Preparing the shaders, step 1 of {}: the game starts a new game in the background...", LEVEL_PARTS + 1),
-                Step::Levels(_) => format!("Preparing the shaders, step {} of {}: the game loads its save in the background...", step.number(), LEVEL_PARTS + 1),
+                Step::Compute => "Preparing the shaders: reading the game's shader files...".to_string(),
             };
 			unsafe { ui::set_text(h(app.shaders.status), &text) };
 			true
@@ -2274,11 +1894,8 @@ pub fn tick(app: &mut App) {
 				),
 			);
 		}
-		// (Played to its end, then hung or stalled in its teardown: its health line,
-		// written before that, says status 0. Done, not a failure to play
-		// again; the review of 2026-11-21 night: first only for a hang,
-		// which the hang's own line then replaced, and the compute
-		// step's teardown has no hang watch but its exit's.)
+		// (Done, then hung or stalled in its teardown: its health line, written before
+		// that, says status 0. Done, not a failure to run again.)
 		let code = if code != 0
 			&& code != GAME_RUNNING
 			&& health.as_deref().is_some_and(|l| l.contains("; status=0;"))
@@ -2302,9 +1919,7 @@ pub fn tick(app: &mut App) {
 		// (Another game session held the player's folder: the step did not run.)
 		if code == GAME_RUNNING {
 			// (Its own previous step's session still ending: the step again 3 s later,
-			// 10 times at most. The host waits for the game's
-			// process to end since 2026-11-20, so this
-			// is a fallback: before, the levels' first part met the new game's lock.)
+			// 10 times at most.)
 			if app.shaders
 				.ended
 				.is_some_and(|t| t.elapsed().as_secs() < 90)
@@ -2315,12 +1930,6 @@ pub fn tick(app: &mut App) {
 					step,
 					Instant::now() + std::time::Duration::from_secs(3),
 				));
-				// (A session that met the lock played nothing: a part goes on from
-				// where its record says. The
-				// retry's begin had found `resuming` used up and deleted the
-				// record, the part replayed from its first level; the review of
-				// 2026-11-21 night.)
-				app.shaders.resuming = matches!(step, Step::Levels(_));
 				return;
 			}
 			app.shaders.play_after = false;
@@ -2350,12 +1959,8 @@ pub fn tick(app: &mut App) {
 		}
 		app.shaders.ended = Some(Instant::now());
 		app.shaders.retries = 0;
-		// (A self-play step that crashed or lost the graphics device: begun once more, its
-		// levels played again (what it made is kept: the second try is quicker). A
-		// preparation that marked such a part done left its levels to the
-		// player, 2026-11-20.) (The shaders folder's drive full: nothing
-		// more can be kept; the player told, the game started if Play
-		// asked.)
+		// (The shaders folder's drive full: nothing more can be kept; the player told, the
+		// game started if Play asked.)
 		if code == STAGE_DISK_FULL || code == STAGE_UNWRITABLE {
 			let free = sys::free_space(&app.paths.shaders())
 				.map(sys::gb)
@@ -2388,54 +1993,12 @@ pub fn tick(app: &mut App) {
 			}
 			return;
 		}
-		// (Failed for the PC's sake: hung, crashed, the graphics card lost, memory. A step
-		// is begun once more; when the step before failed too, it keeps
-		// failing on this PC and the preparation ends there, the player
-		// told and let play: until 2026-11-20 a PC on which every step hung
-		// waited for each of them, twice.) (A new game that could not go on
-		// runs once more too: the levels need its save, and its
-		// menus' navigation can slip, 2026-11-21: once in about fifteen new games.)
-		// (The slip is not the PC's failure: it is not counted against the step before, the
-		// review of 2026-11-21: a store check that crashed, then one slip,
-		// had ended the preparation.) (A levels part's session that ended
-		// at a level's start for video memory, `EXIT_CONTINUE`
-		// (17): the part goes on in a new session from that level, no attempt counted, at
-		// most MAX_CONTINUES times a preparation.)
-		if !stopped && code == STAGE_CONTINUE && matches!(step, Step::Levels(_)) {
-			if app.shaders.continues < MAX_CONTINUES {
-				app.shaders.continues += 1;
-				log(
-					app,
-					&format!(
-						"step {step:?} goes on in a new session (video memory was under pressure; {} so far)",
-						app.shaders.continues
-					),
-				);
-				app.shaders.resuming = true;
-				if begin(app, step) {
-					return;
-				}
-				// (Its new session could not start (its reason recorded by
-				// `begin`): not played to its end;
-				// the review of 2026-11-21 night: it had been recorded as played.)
-				finish(app, None);
-				if std::mem::take(&mut app.shaders.play_after) {
-					crate::start_game(app);
-				}
-				return;
-			} else {
-				log(
-					app,
-					&format!(
-						"step {step:?} would go on in a new session again ({MAX_CONTINUES} so far): taken as played to here"
-					),
-				);
-			}
-		}
-		let code = if code == STAGE_CONTINUE { 0 } else { code };
+		// (Failed for the PC's sake: hung, crashed, the graphics card lost, memory. The
+		// compute step is begun once more; when the step before failed too,
+		// it keeps failing on this PC and the preparation ends there, the
+		// player told and let play.)
 		let failed = !stopped && worth_retry(code);
-		let slip = !stopped && step == Step::NewGame && code == 13;
-		let retryable = matches!(step, Step::NewGame | Step::Levels(_) | Step::Compute);
+		let retryable = step == Step::Compute;
 		// (A failure that added a pipeline to the compiler-crash list: the driver's shader
 		// compiler crashed on it, and the next attempt leaves it out of its background
 		// compiles. Begun again without counting against the step, a few
@@ -2451,17 +2014,6 @@ pub fn tick(app: &mut App) {
 				),
 			);
 			app.set_status("A step of the shader preparation ended in the graphics driver's shader compiler. It runs again without that shader.");
-			// (A part goes on from the level it reached, that shader left out; a new
-			// game runs again without its background list,
-			// `newgame_no_list`.)
-			app.shaders.resuming = matches!(step, Step::Levels(_));
-			if step == Step::NewGame && !app.shaders.newgame_no_list {
-				app.shaders.newgame_no_list = true;
-				log(
-					app,
-					"the new game runs again without its background compiles: the compute step makes them",
-				);
-			}
 			if begin(app, step) {
 				return;
 			}
@@ -2484,7 +2036,7 @@ pub fn tick(app: &mut App) {
 			.iter()
 			.find(|(s, _)| *s == step)
 			.map_or(0, |e| e.1);
-		if (failed || slip) && retryable && tries + 1 < MAX_ATTEMPTS {
+		if failed && retryable && tries + 1 < MAX_ATTEMPTS {
 			match app.shaders.attempts.iter_mut().find(|(s, _)| *s == step) {
 				Some(e) => e.1 += 1,
 				None => app.shaders.attempts.push((step, 1)),
@@ -2501,73 +2053,13 @@ pub fn tick(app: &mut App) {
 			app.set_status(&format!(
 				"A step of the shader preparation ended unexpectedly: {why}. It runs again."
 			));
-			// (A part goes on from the level it reached; after a hang from the next
-			// one, as the level that hung would hang again.)
-			if matches!(step, Step::Levels(_)) {
-				app.shaders.resuming = true;
-				if code == STAGE_HUNG {
-					resume_next_level(app);
-				}
-			}
 			if begin(app, step) {
 				return;
 			}
 		}
-		// (Only the self-play's and the compute step's failures chain: a store check that
-		// failed had ended the next step at its first failure, at every
-		// preparation on a PC whose check fails; the review of 2026-11-21
-		// night.)
+		// (Only the compute step's failures chain: a store check that failed had ended the
+		// next step at its first failure, on a PC whose check fails.)
 		app.shaders.last_failed = failed && !compiler_crash && retryable;
-		// (The step's time, for the estimate: a whole new game or part only.)
-		if code == 0 {
-			let secs = app
-				.shaders
-				.started
-				.map_or(0.0, |s| s.elapsed().as_secs_f64());
-			match step {
-				Step::Levels(_) => app.shaders.part_secs.push(secs),
-				Step::Compute => app.shaders.compute_secs = Some(secs),
-				Step::NewGame | Step::CheckWrite | Step::CheckRead => {}
-			}
-		}
-		// (Levels left: the self-play's marker says so, `levels_cut`; the clock alone would
-		// also count a last part whose compute tail ended at the deadline
-		// after every level.)
-		let cut = read_kv(&marker(app))
-			.iter()
-			.any(|(k, v)| k == "levels_cut" && v == "1");
-		match step {
-			// (A new game played again makes a new save: the levels are played again
-			// too. One stopped leaves the record as it was: a
-			// store prepared before stays prepared.)
-			Step::NewGame if code != STAGE_STOPPED => record(app, |p| {
-				*p = Played {
-					newgame: Some(code),
-					..Played::default()
-				}
-			}),
-			Step::NewGame => {}
-			// (A part that could not go on is passed: the next part plays its own
-			// levels.)
-			Step::Levels(i) if code != STAGE_STOPPED => record(app, |p| {
-				p.parts = p.parts.max(i);
-				if i >= LEVEL_PARTS {
-					p.tour = Some(code);
-					p.cut = cut;
-				}
-			}),
-			Step::Levels(_) => record(app, |p| p.tour = Some(STAGE_STOPPED)),
-			Step::Compute | Step::CheckWrite | Step::CheckRead => {}
-		}
-		// The last part ended without marking the store prepared (it could not go on, or
-		// the session ended unasked): the launcher marks it, so that Play
-		// does not prepare again (the release review of 2026-11-19).
-		if step == Step::Levels(LEVEL_PARTS)
-			&& code != STAGE_STOPPED
-			&& !compute_state(app).0
-		{
-			write_marker(app);
-		}
 		if stopped {
 			let note = if std::mem::take(&mut app.shaders.battery_stop) {
 				BATTERY_NOTE
@@ -2586,7 +2078,7 @@ pub fn tick(app: &mut App) {
 		// the second round, with cache data, preparing cannot help; else
 		// unknown, the preparation goes on).
 		if matches!(step, Step::CheckWrite | Step::CheckRead) {
-			let go = app.shaders.after_check.unwrap_or(Step::NewGame);
+			let go = Step::Compute;
 			let next = match (step, code) {
 				(Step::CheckWrite, 0) => Some(Step::CheckRead),
 				(Step::CheckRead, 0) => {
@@ -2661,48 +2153,18 @@ pub fn tick(app: &mut App) {
 			}
 			return;
 		}
-		let next = match step {
-			Step::Compute if code != 0 || !compute_state(app).0 => {
-				// (Recorded for this card, driver and version: Play starts the game
-				// instead of preparing again,
-				// Prepare now tries again; the review of 2026-11-20.)
-				let why = if code != 0 {
-					format!("its compute step failed because {why}")
-				} else {
-					"its compute step's record could not be written".to_string()
-				};
-				record_outcome(app, &why);
-				finish(app, None);
-				if std::mem::take(&mut app.shaders.play_after) {
-					crate::start_game(app);
-				}
-				return;
-			}
-			// (The compute list made: the levels next, their first dispatches finding
-			// their pipelines in the store.)
-			Step::Compute => app.shaders.after_compute.take(),
-			Step::NewGame if code == 0 && !compute_done(app) => {
-				app.shaders.after_compute = Some(Step::Levels(1));
-				Some(Step::Compute)
-			}
-			Step::NewGame if code == 0 => Some(Step::Levels(1)),
-			// (The new game could not be played: the compute shaders on their own, as
-			// before.)
-			Step::NewGame if !compute_done(app) => Some(Step::Compute),
-			// (The next part even past the preparation's time: it marks the shaders
-			// prepared at once then.)
-			Step::Levels(i) if i < LEVEL_PARTS => Some(Step::Levels(i + 1)),
-			_ => None,
-		};
-		if let Some(n) = next {
-			if begin(app, n) {
-				return;
-			}
+		// (Recorded for this card, driver and version: Play starts the game instead of
+		// preparing again, Prepare now tries again; the review of
+		// 2026-11-20.)
+		if code != 0 || !compute_state(app).0 {
+			let why = if code != 0 {
+				format!("its compute step failed because {why}")
+			} else {
+				"its compute step's record could not be written".to_string()
+			};
+			record_outcome(app, &why);
 		}
-		// (A stage that could not go on: what it learned is kept, and the game can be
-		// played.)
-		let note = (code != 0 && step != Step::Compute).then(|| format!("The game's self-play could not finish: {why}. Some graphics shaders are learned only while you play. Open logs shows its log."));
-		finish(app, note);
+		finish(app, None);
 		if std::mem::take(&mut app.shaders.play_after) {
 			crate::start_game(app);
 		}
@@ -2711,8 +2173,7 @@ pub fn tick(app: &mut App) {
 	if app.shaders.stopping.is_some() {
 		return;
 	}
-	// Progress: "<done> <of>" and "<code done> <code>" (the self-play: its steps twice, then
-	// the background compute shaders made and listed).
+	// Progress: "<done> <of>" and "<code done> <code>".
 	let Ok(t) = std::fs::read_to_string(progress_file(app)) else {
 		return;
 	};
@@ -2731,116 +2192,23 @@ pub fn tick(app: &mut App) {
 			.shaders
 			.started
 			.map_or(0.0, |s| s.elapsed().as_secs_f64());
-		let left = if frac > 0.02 {
-			el * (1.0 - frac) / frac
-		} else {
-			0.0
-		};
-		let eta = if frac > 0.02 && step != Step::NewGame {
+		let eta = if frac > 0.02 {
 			format!(
-				" About {} minutes left in this step.",
-				(left / 60.0).ceil().max(1.0) as u64
+				" About {} minutes left.",
+				(el * (1.0 - frac) / frac / 60.0).ceil().max(1.0) as u64
 			)
 		} else {
 			String::new()
 		};
-		let compute = match nums.get(4..6) {
-			Some(&[c, all]) if all > 0 => format!(" Compute shaders: {c} of {all}."),
-			_ => String::new(),
-		};
-		let steps = LEVEL_PARTS + 1;
-		let cl = match nums.get(4..6) {
-			Some(&[c, all]) => Some((c, all)),
-			_ => None,
-		};
-		let (budget, slow) = match estimate(app, step, frac, cl) {
-			Some((left, all)) if all > AIM_SECS * 1.1 => (
-				format!(
-					" Preparing takes longer on this PC: about {} minutes in all, {} more. Stop keeps what is done, and Prepare now goes on from there.",
-					(all / 60.0).ceil() as u64,
-					(left / 60.0).ceil().max(1.0) as u64
-				),
-				Some((left / 60.0).ceil().max(1.0) as u64),
-			),
-			Some((left, _)) => (
-				format!(
-					" About {} minutes left in all.",
-					(left / 60.0).ceil().max(1.0) as u64
-				),
-				None,
-			),
-			None => (String::new(), None),
-		};
 		let text = match step {
-            Step::CheckWrite | Step::CheckRead => "Preparing the shaders: first a check that this PC keeps them from one session to the next...".to_string(),
-            Step::Compute if app.shaders.after_compute.is_some() => format!("Preparing the shaders: the game's compute shaders, {done} of {total} ({:.0}%).{}", frac * 100.0, if budget.is_empty() { eta.as_str() } else { budget.as_str() }),
-            Step::Compute => format!("Preparing the compute shaders: {done} of {total} ({:.0}%).{eta}", frac * 100.0),
-            Step::NewGame => format!("Preparing the shaders, step 1 of {steps}: the game plays a new game in the background, {done} of {total}.{budget}{compute}"),
-            Step::Levels(_) => format!("Preparing the shaders, step {} of {steps}: the game visits its levels in the background, {done} of {total}.{budget}{compute}", step.number()),
-        };
-		// (The launcher's status line too, once: the player waiting for Play sees it
-		// there.)
-		if let Some(m) = slow {
-			if !app.shaders.slow_noted {
-				app.shaders.slow_noted = true;
-				app.set_status(&format!("Preparing the shaders takes longer on this PC: about {m} more minutes. The Shaders page shows the progress."));
-			}
-		}
+			Step::CheckWrite | Step::CheckRead => "Preparing the shaders: first a check that this PC keeps them from one session to the next...".to_string(),
+			Step::Compute => format!("Preparing the shaders: {done} of {total} ({:.0}%).{eta}", frac * 100.0),
+		};
 		unsafe {
 			ui::set_text(h(app.shaders.status), &text);
 			ui::set_progress(h(app.shaders.bar), (frac * 1000.0) as u32);
 		}
 	}
-}
-
-/// The whole preparation's time left and its projected whole time (s), from the steps' times so
-/// far against the development PC's (`REF_*`): the speed factor the new game's time, else the
-/// levels parts', else the current step's own progress; the compute list's rest after the
-/// levels at the rate it has been made so far (None before anything is measured).
-fn estimate(app: &App, step: Step, frac: f64, compute: Option<(u64, u64)>) -> Option<(f64, f64)> {
-	let el = app.shaders.prep_started?.elapsed().as_secs_f64();
-	let step_el = app.shaders.started?.elapsed().as_secs_f64();
-	let parts = &app.shaders.part_secs;
-	// (A step's own progress counts once a tenth of it is done: the compute step's and a
-	// part's.)
-	let own = frac > 0.1 && matches!(step, Step::Compute | Step::Levels(_));
-	// The PC's speed against the development PC's: the levels parts' times once there are some,
-	// else the compute step's (its CPU), else the current step's own progress. (None during the
-	// new game: its waits run in real time on any PC.)
-	let f = if !parts.is_empty() {
-		parts.iter().sum::<f64>() / parts.len() as f64 / REF_PART
-	} else if let Some(c) = app.shaders.compute_secs {
-		c / REF_COMPUTE
-	} else if own {
-		step_el / frac / step.yardstick()
-	} else {
-		return None;
-	};
-	let f = f.clamp(0.6, 30.0);
-	let cur = if own {
-		step_el / frac
-	} else {
-		step.yardstick() * f
-	};
-	// The levels' parts still to come.
-	let after = match step {
-		Step::Compute if app.shaders.after_compute.is_some() => LEVEL_PARTS as f64,
-		Step::Levels(i) => (LEVEL_PARTS - i) as f64,
-		_ => 0.0,
-	};
-	let mut left = (cur - step_el).max(0.0) + after * REF_PART * f;
-	// (The levels' own lists: a rest made after their last part.)
-	if let Some((made, all)) = compute.filter(|_| matches!(step, Step::Levels(_))) {
-		if all > 0 && made < all && made > 0 {
-			let rate = made as f64 / el.max(1.0);
-			let rest = (all - made) as f64 - rate * left;
-			if rest > 0.0 {
-				// (Faster once the game is done: the whole CPU.)
-				left += rest / (rate * 1.5);
-			}
-		}
-	}
-	Some((left, el + left))
 }
 
 pub fn command(app: &mut App, id: i32, code: u32) {

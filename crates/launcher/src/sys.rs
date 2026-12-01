@@ -160,14 +160,6 @@ pub fn threads() -> usize {
 		.unwrap_or(4)
 }
 
-/// Shader preparation threads: all logical processors but two, at most one per 1.5 GB of memory
-/// beyond 6 GB (each compile holds the driver's memory), 2 to 12.
-pub fn prepare_threads() -> usize {
-	let gb = memory() as f64 / (1u64 << 30) as f64;
-	let by_mem = ((gb - 6.0) / 1.5).floor().max(2.0) as usize;
-	threads().saturating_sub(2).min(by_mem).clamp(2, 12)
-}
-
 /// The launcher's job for the shader preparation's steps (created at the first): it ends its
 /// processes when the launcher ends, however it ends (a launcher that crashed or was ended had
 /// left a hidden step running for hours, holding the game's data folder: the review of

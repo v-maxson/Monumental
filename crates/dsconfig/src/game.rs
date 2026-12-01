@@ -20,7 +20,7 @@ pub const VERSION: &str = "01.007.000";
 /// The application folder's usual name.
 pub const APP_DIR: &str = "PPSA01341-app0";
 /// The decrypted executable this port was made and tested with (SHA-256).
-pub const TESTED_EBOOT: &str = "4a6ca8a2904d02a9ff11aebcb10379c89974cd9bff1a37e09c21a7e782447674";
+pub const TESTED_EBOOT: &str = "2cd9b9b4fc3972b9dfc47e2be202638074f3da074fb0db80ea3160152c99852a";
 /// The title's own libraries the port loads (decrypted, in `sce_module`).
 pub const MODULES: [&str; 2] = ["libc.prx", "libSceNpCppWebApi.prx"];
 /// Data folders every complete copy holds.

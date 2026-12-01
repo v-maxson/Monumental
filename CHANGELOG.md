@@ -2,21 +2,18 @@
 
 ## Unreleased
 
-- Regaliant is now Monumental, developed separately from Regaliant 0.1.9 (see the README's
-  Origin). The programs are `monumental.exe` and `monumental-launcher.exe`, with a new logo.
-  Updates come from Monumental's releases, signed with Monumental's own key. The Discord links
-  are gone.
 - Everything Monumental keeps (settings, saves, logs, shaders, benchmarks) is in the `user`
   folder beside the programs; nothing goes to `%APPDATA%` any more.
 - Shaders prepare about 40% faster: the bookkeeping that tracks which memory the GPU wrote is
   compiled once per shader instead of at every store. Shaders are prepared once more after this
   update.
-- The shader preparation's first step compiles the shaders played sessions used, from a list
-  that comes with Monumental (which shaders and their settings, no game code), instead of a
-  guess for every shader in the game's files: about 13,100 pipelines in 5.5 minutes on an
-  RTX 5070, where it was 25,500 in 19. The guesses are compiled during play instead, on two
-  threads at the lowest priority, for shaders the list does not hold.
-- After a graphics driver update, only the shaders you have used are prepared again.
+- Preparing the shaders compiles the shaders played sessions used, from a list that comes with
+  Monumental (which shaders and their settings, no game code): about 13,100 pipelines in 5.5
+  minutes on an RTX 5070. Before, the game played itself in the background for about an hour
+  and every shader in the game's files was guessed at. The rest are compiled during play, on
+  two threads at the lowest priority. After a graphics driver update the whole list is
+  prepared again.
+- The executable the Game page calls tested is the one Monumental is tested with.
 - A benchmark (`monumental.exe --prepare-play bench`) plays a fixed route and reports frame
   times, load times and memory.
 

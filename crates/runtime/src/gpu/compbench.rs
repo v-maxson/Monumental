@@ -1251,12 +1251,11 @@ pub fn precompile_all(
 		failed.store(still.load(Relaxed), Relaxed);
 	}
 	crate::info!(
-		"precompile all: {} programs in {:.1} s ({:.1} s of pipeline creation over the threads; {} failed; {} never used, left to the game)",
+		"precompile all: {} programs in {:.1} s ({:.1} s of pipeline creation over the threads; {} failed)",
 		all,
 		t_all.elapsed().as_secs_f64(),
 		compile_ns.load(Relaxed) as f64 / 1e9,
-		failed.load(Relaxed),
-		USED_SKIPS.load(Relaxed)
+		failed.load(Relaxed)
 	);
 	if let Some(p) = progress {
 		let _ = std::fs::write(
@@ -1341,18 +1340,6 @@ fn store_trusted() -> bool {
 	*T.get_or_init(|| std::env::var("DS_STORE_UNTRUSTED").ok().as_deref() != Some("1"))
 }
 
-/// A recompile of only the pipelines sessions used (`DS_PRECOMPILE_USED=1`, set by the
-/// launcher once the self-play has run for this card: after a driver or Monumental update).
-/// About half of what a full precompile makes was never used by any session (programs the
-/// title creates objects for but never runs); those are left to the game's first use.
-pub fn used_only() -> bool {
-	static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-	*ON.get_or_init(|| std::env::var("DS_PRECOMPILE_USED").ok().as_deref() == Some("1"))
-}
-
-/// Items `used_only` left out.
-pub static USED_SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 /// A work item's pipeline failed with the device lost (`precompile_all` ends with
 /// `EXIT_DEVICE_LOST`: the launcher begins the step once more).
 static DEVICE_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1366,15 +1353,6 @@ fn work_item(progs: &[Prog], recipes: &[(usize, usize)], i: usize) -> (u64, u64,
 		// `shaders::translate_code_unkept`'s.)
 		let plan_key = h ^ (spec.user_sgprs as u64) << 48 ^ (spec.user_base as u64) << 56;
 		let key = plan_key ^ spec_hash(spec).rotate_left(1);
-		// (Sessions note the key with its push mode, which the translation decides:
-		// either.)
-		if used_only()
-			&& !super::pipeuse::recent(super::exec::push_key(key, false))
-			&& !super::pipeuse::recent(super::exec::push_key(key, true))
-		{
-			USED_SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-			return (0, *n as u64, true);
-		}
 		if store_trusted() && super::exec::compute_key_stored(key) {
 			STORED_SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 			return (0, *n as u64, true);
