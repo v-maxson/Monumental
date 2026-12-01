@@ -1,10 +1,10 @@
 # Builds the release programs and installs them into a Monumental folder for testing.
 # The installed release is backed up once, to <Dest>\backup-original (never overwritten).
-#   scripts\install-local.ps1            build and install
-#   scripts\install-local.ps1 -NoBuild   install the last build
-#   scripts\install-local.ps1 -Restore   put the backed-up release back
+#   scripts\install-local.ps1 <folder>            build and install
+#   scripts\install-local.ps1 <folder> -NoBuild   install the last build
+#   scripts\install-local.ps1 <folder> -Restore   put the backed-up release back
 param(
-	[string]$Dest = "C:\Demon's Souls",
+	[Parameter(Mandatory)] [string]$Dest,
 	[switch]$NoBuild,
 	[switch]$Restore
 )

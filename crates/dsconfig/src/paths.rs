@@ -380,10 +380,7 @@ mod tests {
 			Path::new(r"C:\Program Files Games\Monumental"),
 			root
 		));
-		assert!(!starts_with_ignore_case(
-			Path::new(r"C:\Demon's Souls"),
-			root
-		));
+		assert!(!starts_with_ignore_case(Path::new(r"C:\Monumental"), root));
 		assert!(!starts_with_ignore_case(Path::new(r"C:\"), root));
 	}
 

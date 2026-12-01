@@ -619,7 +619,7 @@ fn check_folder() {
 		}
 	};
 	let text = format!(
-		"Monumental keeps its settings, saves, logs and prepared shaders in the folder it runs from:\n{}\n\nbut {why}.\n\nMove the whole Monumental folder into a folder of its own at the root of a drive, for example C:\\Demon's Souls, and start it from there.",
+		"Monumental keeps its settings, saves, logs and prepared shaders in the folder it runs from:\n{}\n\nbut {why}.\n\nMove the whole Monumental folder into a folder of its own at the root of a drive, for example C:\\Monumental, and start it from there.",
 		paths.exe_dir.display()
 	);
 	// SAFETY: FFI.

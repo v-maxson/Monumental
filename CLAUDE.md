@@ -21,8 +21,8 @@ libraries are reimplemented (`crates/runtime/src/hle`); the GPU's command stream
   functionality or performance.
 - Keep formatting uniform: `scripts\fmt.ps1` (pinned nightly rustfmt; hard tabs 8 wide, 100
   columns), and `scripts\fmt.ps1 -Check` before committing. Never stable `cargo fmt`.
-- Comments follow the same rule: short, and only for what the code does not make obvious. No
-  dated history, no restating the code.
+- Comments follow the same rule: short, and only for what the code does not make obvious. They
+  describe the code as it is: no dated history, no plans or milestones, no restating the code.
 - `// SAFETY: FFI` on unsafe blocks that are unsafe only because of FFI.
 
 ## Changes
@@ -32,6 +32,8 @@ libraries are reimplemented (`crates/runtime/src/hle`); the GPU's command stream
 - Any translator change: check `dsport.exe --translation-fingerprint`. A changed fingerprint
   makes every player prepare shaders again, so change it only on purpose.
 - Commit directly on `main`, finished and verified work only (no notes or handoffs).
+- Nothing machine-specific in the repository: no local install folders, user folders or tool
+  locations, in code, scripts or docs.
 
 ## Build and test
 
