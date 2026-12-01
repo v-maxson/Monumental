@@ -11,6 +11,10 @@
 - Shaders prepare about 40% faster: the bookkeeping that tracks which memory the GPU wrote is
   compiled once per shader instead of at every store. Shaders are prepared once more after this
   update.
+- The shader preparation's first step compiles the shaders a full playthrough uses, from a list
+  that comes with Monumental (which shaders and their settings, no game code), instead of a
+  guess for every shader in the game's files: about 11,800 pipelines in under 5 minutes on an
+  RTX 5070, where it was 25,500 in 19.
 - After a graphics driver update, only the shaders you have used are prepared again.
 - A benchmark (`monumental.exe --prepare-play bench`) plays a fixed route and reports frame
   times, load times and memory.

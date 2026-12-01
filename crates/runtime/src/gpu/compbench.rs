@@ -1567,8 +1567,9 @@ pub fn background_stop() {
 	BACKGROUND_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The precompile's work list: every compute program's variants (guessed, and the engine's image
-/// variants), then the player's own learned specs and graphics recipes; with the code words.
+/// The precompile's work list: the shader list's entries (`shaderlist`), else every compute
+/// program's variants (guessed, and the engine's image variants); then the player's own learned
+/// specs and graphics recipes; with the code words.
 fn work_list(
 	src: &dsconfig::zar::Source,
 	threads: usize,
@@ -1582,7 +1583,13 @@ fn work_list(
 	let mut second = Vec::new();
 	// The engine's image variants: [pipelines, code words].
 	let mut variants = [0usize; 2];
-	for (h, code, specs) in bundle_compute(src) {
+	// (With the shader list, its entries instead of every program's guess.)
+	let guesses = if super::shaderlist::seed(src) {
+		Vec::new()
+	} else {
+		bundle_compute(src)
+	};
+	for (h, code, specs) in guesses {
 		let n = code.len();
 		// (The guess and, for the engine's programs, its image-dimension variants.)
 		for (k, spec) in specs.into_iter().enumerate() {
@@ -2032,6 +2039,10 @@ pub fn run(args: &[String], src: &dsconfig::zar::Source) -> i32 {
 	if let Err(e) = super::vk::init() {
 		crate::error!("compile bench: Vulkan: {e}");
 		return 2;
+	}
+	// DS_CB_SHADER_LIST=<file>: the shader list (`shaderlist`) instead of a bench.
+	if let Ok(out) = std::env::var("DS_CB_SHADER_LIST") {
+		return super::shaderlist::write(src, &out);
 	}
 	// DS_CB_BUNDLES=1: the game's own compute programs (the particle
 	// bundles' and the engine's shader files) instead of the learned ones,

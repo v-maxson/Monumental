@@ -1168,6 +1168,7 @@ pub mod pipeuse;
 pub mod precache;
 pub mod precompile;
 pub mod prio;
+pub mod shaderlist;
 pub mod zk;
 
 /// Whether a GPU import may cover guest [base, base+len) (`exec`).
