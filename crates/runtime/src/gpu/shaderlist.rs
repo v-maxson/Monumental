@@ -1,5 +1,6 @@
-//! The shader list: the pipelines a full tour of the game used, as the shader-spec store's
-//! lines (code hashes and what dispatches and draws bound, no game code), deflated. Lines:
+//! The shader list: the pipelines sessions used (a full tour's and played sessions'), as the
+//! shader-spec store's lines (code hashes and what dispatches and draws bound, no game code),
+//! deflated. Lines:
 //! - `F <fingerprint>`: the translation fingerprint of the device the list was made on.
 //! - `E <code hash> <byte offset> <words>`: a program found in the executable's ELF, not in the
 //!   game's shader bundles.
@@ -7,8 +8,9 @@
 //! - exact key specs (`K`) of used pipelines no learned line keys: that device's specs, taken only
 //!   where the fingerprint is the same (`gpu::precompile`).
 //!
-//! Made by the compile bench from a store and its usage file after a tour
-//! (`DS_CB_SHADER_LIST=<file>`, with `DS_PIPE_RECENT` covering the tour's sessions).
+//! Made by the compile bench from a store (`precompile::list_lines`; stores of several
+//! installs concatenated, with their code files) and its usage file
+//! (`DS_CB_SHADER_LIST=<file>`, with `DS_PIPE_RECENT` covering the sessions).
 
 use std::collections::{HashMap, HashSet};
 
@@ -134,7 +136,7 @@ pub fn write(src: &dsconfig::zar::Source, out: &str) -> i32 {
 			return 2;
 		}
 	};
-	let ([shared, exact], hashes) = super::precompile::used_lines();
+	let ([shared, exact], hashes) = super::precompile::list_lines();
 	let found = bundle_code(src, &hashes);
 	let exe = executable(src).unwrap_or_default();
 	let mut text = format!("F {fp}\n");

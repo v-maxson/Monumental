@@ -1365,7 +1365,25 @@ pub(crate) fn precompile_gfx_translations(
 	state: &GfxState,
 	keep_ok: bool,
 ) -> Option<bool> {
-	let (key, hkey, push_mode) = ahead_key(vs, ps, state);
+	let key = GfxKey {
+		vs: vs.0.key,
+		ps: ps.map_or(0, |p| p.0.key),
+		rect_gs: state.rect.then(|| {
+			rect_gs_mask(vs.0.out.param_mask, ps.map_or(0, |p| p.0.out.in_mask))
+		}),
+		colors: state.colors,
+		blend: state.blend,
+		masks: state.masks,
+		depth: state.depth,
+		topology_class: state.topology_class,
+		depth_clamp: state.depth_clamp,
+	};
+	let bindings: u32 = super::descriptor_bindings(&vs.0.out)
+		.chain(ps.iter().flat_map(|p| super::descriptor_bindings(&p.0.out)))
+		.map(|b| super::binding_count(b.kind))
+		.sum();
+	let push_mode = bindings <= ctx().max_push;
+	let hkey = super::push_key(hash_gfx_key(&key), push_mode);
 	if gfx_known(hkey) {
 		return Some(false);
 	}
@@ -1405,36 +1423,6 @@ pub(crate) fn precompile_gfx_translations(
 	gfx_pipe_with(&key, hkey, vs, ps, push_mode, &created)
 		.ok()
 		.map(|_| created.get())
-}
-
-/// Whether a recent session used the graphics pipeline of translations made ahead with `state`.
-pub(crate) fn gfx_ahead_used(vs: StageTr, ps: Option<StageTr>, state: &GfxState) -> bool {
-	super::super::pipeuse::recent(ahead_key(vs, ps, state).1)
-}
-
-/// The key of a pipeline of translations made ahead with `state`, the hash its draws look up
-/// and whether its descriptors are pushed.
-fn ahead_key(vs: StageTr, ps: Option<StageTr>, state: &GfxState) -> (GfxKey, u64, bool) {
-	let key = GfxKey {
-		vs: vs.0.key,
-		ps: ps.map_or(0, |p| p.0.key),
-		rect_gs: state.rect.then(|| {
-			rect_gs_mask(vs.0.out.param_mask, ps.map_or(0, |p| p.0.out.in_mask))
-		}),
-		colors: state.colors,
-		blend: state.blend,
-		masks: state.masks,
-		depth: state.depth,
-		topology_class: state.topology_class,
-		depth_clamp: state.depth_clamp,
-	};
-	let bindings: u32 = super::descriptor_bindings(&vs.0.out)
-		.chain(ps.iter().flat_map(|p| super::descriptor_bindings(&p.0.out)))
-		.map(|b| super::binding_count(b.kind))
-		.sum();
-	let push_mode = bindings <= ctx().max_push;
-	let hkey = super::push_key(hash_gfx_key(&key), push_mode);
-	(key, hkey, push_mode)
 }
 
 /// A key's hash (the persistent cache file's name, so its hasher stays).

@@ -1106,20 +1106,69 @@ fn run_gfx(i: usize, keep_ok: bool) {
 	let Some(r) = gfx_learned(|g| g.recipes.get(i).map(|e| e.1.clone())) else {
 		return;
 	};
+	let (vs_addr, ps_addr) = {
+		let m = HASH_ADDR.lock();
+		let m = m.as_ref();
+		(
+			m.and_then(|m| m.get(&r.vs).copied()).unwrap_or(0),
+			m.and_then(|m| m.get(&r.ps).copied()).unwrap_or(0),
+		)
+	};
+	// A stage's translation: from the kept code, else the object's program.
+	let stage = |h: u64,
+	             addr: u64,
+	             spec: Spec|
+	 -> Result<std::sync::Arc<super::shaders::Translated>, String> {
+		match code_of(h) {
+			Some(code) => super::shaders::translate_code_for_spec(&code, h, spec),
+			None if addr != 0 => super::shaders::translate_for_spec(addr, spec),
+			None => Err("no code".into()),
+		}
+	};
 	let t = std::time::Instant::now();
-	let made = gfx_translations(&r).map(|tr| {
-		let (vs, ps) = tr?;
+	let made = (|| -> Result<Option<bool>, String> {
+		let v = &r.vs_seen;
+		let Some(vs_spec) = super::shaders::vertex_spec(
+			vs_addr,
+			v.user_sgprs,
+			v.wave64,
+			v.base_instance,
+			v.resources.clone(),
+		) else {
+			return Ok(None);
+		};
+		let vs_tr = stage(r.vs, vs_addr, vs_spec)?;
+		let ps_spec = |p: &StageSeen, measure: bool| {
+			super::shaders::pixel_spec(
+				ps_addr,
+				p.user_sgprs,
+				p.wave64,
+				p.ps_input_addr,
+				p.ps_inputs.clone(),
+				p.mrt,
+				p.early_tests,
+				p.early_ok,
+				p.resources.clone(),
+				measure,
+			)
+		};
+		let ps_tr = match &r.ps_seen {
+			Some(p) if r.ps != 0 => {
+				Some((stage(r.ps, ps_addr, ps_spec(p, p.lod_measure))?, ps_addr))
+			}
+			_ => None,
+		};
 		let made = super::exec::precompile_gfx_translations(
-			(&vs.0, vs.1),
-			ps.as_ref().map(|(t, a)| (&**t, *a)),
+			(&vs_tr, vs_addr),
+			ps_tr.as_ref().map(|(t, a)| (&**t, *a)),
 			&r.state,
 			keep_ok,
 		);
 		if made == Some(true) && r.ps_seen.as_ref().is_some_and(|p| p.lod_measure) {
 			GFX_DONE[4].fetch_add(1, Ordering::Relaxed);
 		}
-		made
-	});
+		Ok(made)
+	})();
 	match made {
 		Ok(Some(true)) => {
 			GFX_DONE[0].fetch_add(1, Ordering::Relaxed);
@@ -1141,109 +1190,42 @@ fn run_gfx(i: usize, keep_ok: bool) {
 	}
 }
 
-/// A stage's translation and its program's address (0: from kept code).
-type StageMade = (std::sync::Arc<super::shaders::Translated>, u64);
-
-/// Recipe `r`'s stages translated, from the kept code, else the objects' programs: None when
-/// the vertex stage's spec cannot be made.
-fn gfx_translations(r: &GfxRecipe) -> Result<Option<(StageMade, Option<StageMade>)>, String> {
-	let (vs_addr, ps_addr) = {
-		let m = HASH_ADDR.lock();
-		let m = m.as_ref();
-		(
-			m.and_then(|m| m.get(&r.vs).copied()).unwrap_or(0),
-			m.and_then(|m| m.get(&r.ps).copied()).unwrap_or(0),
-		)
-	};
-	// A stage's translation: from the kept code, else the object's program.
-	let stage = |h: u64,
-	             addr: u64,
-	             spec: Spec|
-	 -> Result<std::sync::Arc<super::shaders::Translated>, String> {
-		match code_of(h) {
-			Some(code) => super::shaders::translate_code_for_spec(&code, h, spec),
-			None if addr != 0 => super::shaders::translate_for_spec(addr, spec),
-			None => Err("no code".into()),
-		}
-	};
-	let v = &r.vs_seen;
-	let Some(vs_spec) = super::shaders::vertex_spec(
-		vs_addr,
-		v.user_sgprs,
-		v.wave64,
-		v.base_instance,
-		v.resources.clone(),
-	) else {
-		return Ok(None);
-	};
-	let vs_tr = stage(r.vs, vs_addr, vs_spec)?;
-	let ps_tr = match &r.ps_seen {
-		Some(p) if r.ps != 0 => {
-			let spec = super::shaders::pixel_spec(
-				ps_addr,
-				p.user_sgprs,
-				p.wave64,
-				p.ps_input_addr,
-				p.ps_inputs.clone(),
-				p.mrt,
-				p.early_tests,
-				p.early_ok,
-				p.resources.clone(),
-				p.lod_measure,
-			);
-			Some((stage(r.ps, ps_addr, spec)?, ps_addr))
-		}
-		_ => None,
-	};
-	Ok(Some(((vs_tr, vs_addr), ps_tr)))
-}
-
-/// The store's entries whose pipelines a recent session used (`DS_PIPE_RECENT`), as store
-/// lines, with the code hashes they name: [learned compute lines and graphics recipes, which
-/// every device keys for itself; exact key specs (`K`) of used pipelines no learned line keys,
-/// which name this device's specs]. Entries count only where the store keeps their code.
-pub(crate) fn used_lines() -> ([Vec<String>; 2], std::collections::HashSet<u64>) {
-	let used = |h: u64, spec: &Spec| {
-		let plan_key = h ^ (spec.user_sgprs as u64) << 48 ^ (spec.user_base as u64) << 56;
-		let key = plan_key ^ spec_hash_of(spec).rotate_left(1);
-		[false, true]
-			.iter()
-			.any(|&p| super::pipeuse::recent(super::exec::push_key(key, p)))
-	};
+/// The store's entries as the shader list's lines (`shaderlist`), with the code hashes they
+/// name: [every learned compute line and graphics recipe (learned at a dispatch's or draw's
+/// first use; every device keys them for itself); the exact key specs (`K`, this device's
+/// specs) whose pipelines a recent session used (`DS_PIPE_RECENT`; sessions also note those
+/// made ahead) and no learned line keys].
+pub(crate) fn list_lines() -> ([Vec<String>; 2], std::collections::HashSet<u64>) {
 	let (mut shared, mut exact) = (Vec::new(), Vec::new());
 	let mut hashes = std::collections::HashSet::new();
 	let mut keyed = std::collections::HashSet::new();
-	for h in learned(|m| m.keys().copied().collect::<Vec<_>>()) {
-		let Some(code) = code_of(h) else { continue };
-		for (seen, specs) in keyed_seen(h, &code) {
-			if specs.iter().any(|s| used(h, s)) {
-				shared.push(format_line(h, &seen));
-				hashes.insert(h);
-				keyed.extend(specs.iter().map(|s| (h, spec_hash_of(s))));
-			}
+	for (h, (_, seen)) in learned(|m| m.clone()) {
+		shared.extend(seen.iter().map(|s| format_line(h, s)));
+		hashes.insert(h);
+		if let Some(code) = code_of(h) {
+			keyed.extend(keyed_learned_specs(h, &code)
+				.iter()
+				.map(|s| (h, spec_hash_of(s))));
 		}
 	}
 	for (h, _, mut spec) in exact_work() {
 		super::shaders::apply_modes(&mut spec, h);
 		let sh = spec_hash_of(&spec);
-		if used(h, &spec) && keyed.insert((h, sh)) {
+		let plan_key = h ^ (spec.user_sgprs as u64) << 48 ^ (spec.user_base as u64) << 56;
+		let key = plan_key ^ sh.rotate_left(1);
+		let used = [false, true]
+			.iter()
+			.any(|&p| super::pipeuse::recent(super::exec::push_key(key, p)));
+		if used && keyed.insert((h, sh)) {
 			exact.push(exact_line(h, sh, &spec));
 			hashes.insert(h);
 		}
 	}
-	let recipes: Vec<GfxRecipe> =
-		gfx_learned(|g| g.recipes.iter().map(|e| e.1.clone()).collect());
-	for r in recipes {
-		let Ok(Some((vs, ps))) = gfx_translations(&r) else {
-			continue;
-		};
-		let ps = ps.as_ref().map(|(t, a)| (&**t, *a));
-		if super::exec::gfx_ahead_used((&vs.0, vs.1), ps, &r.state) {
-			shared.push(format_gfx(&r));
-			hashes.insert(r.vs);
-			if r.ps != 0 {
-				hashes.insert(r.ps);
-			}
+	for (_, r) in gfx_learned(|g| g.recipes.clone()) {
+		shared.push(format_gfx(&r));
+		hashes.insert(r.vs);
+		if r.ps != 0 {
+			hashes.insert(r.ps);
 		}
 	}
 	([shared, exact], hashes)
@@ -1501,17 +1483,6 @@ fn run(addr: u64) {
 /// A program's learned compute specs keyed as `run_code` keys them
 /// (`--compile-bench` with `DS_CB_MEMTEST`).
 pub(crate) fn keyed_learned_specs(h: u64, code: &[u32]) -> Vec<Spec> {
-	let mut done: Vec<Spec> = Vec::new();
-	for spec in keyed_seen(h, code).into_iter().flat_map(|(_, specs)| specs) {
-		if !done.contains(&spec) {
-			done.push(spec);
-		}
-	}
-	done
-}
-
-/// Each learned spec line of a program with the specs it keys.
-fn keyed_seen(h: u64, code: &[u32]) -> Vec<(Seen, Vec<Spec>)> {
 	let seen = learned(|m| m.get(&h).map(|e| e.1.clone())).unwrap_or_default();
 	let Ok(insts) = rdna::decode_program(code) else {
 		return Vec::new();
@@ -1524,9 +1495,8 @@ fn keyed_seen(h: u64, code: &[u32]) -> Vec<(Seen, Vec<Spec>)> {
 			.map(|s| s.resources.as_slice())
 			.collect::<Vec<_>>(),
 	);
-	let mut out = Vec::new();
-	for line in seen {
-		let mut s = line.clone();
+	let mut done: Vec<Spec> = Vec::new();
+	for mut s in seen {
 		let user_sgprs = ((s.rsrc2 >> 1) & 0x1F).min(16) as u16;
 		let k = match plans.iter().position(|(u, _)| *u == user_sgprs) {
 			Some(k) => k,
@@ -1548,9 +1518,13 @@ fn keyed_seen(h: u64, code: &[u32]) -> Vec<(Seen, Vec<Spec>)> {
 			s.resources,
 			s.batched,
 		);
-		out.push((line, super::shaders::dispatch_variants(spec)));
+		for spec in super::shaders::dispatch_variants(spec) {
+			if !done.contains(&spec) {
+				done.push(spec);
+			}
+		}
 	}
-	out
+	done
 }
 
 /// Makes the learned compute pipelines of a program from its kept code.

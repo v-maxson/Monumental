@@ -923,7 +923,7 @@ pub fn precompile_all(
 		return 2;
 	}
 	let t_all = Instant::now();
-	let (progs, recipes, total_words) = work_list(src, threads);
+	let (progs, recipes, total_words) = work_list(src, threads, false);
 	let all = progs.len() + recipes.len();
 	let next = AtomicUsize::new(0);
 	let done = AtomicUsize::new(0);
@@ -1405,8 +1405,9 @@ fn work_item(progs: &[Prog], recipes: &[(usize, usize)], i: usize) -> (u64, u64,
 	}
 }
 
-/// The background compute preparation of a session (the shader preparation's self-play,
-/// `prepplay`): the precompile's work list made on `threads` threads of the lowest priority,
+/// The background compute preparation of a session (game sessions and the shader preparation's
+/// self-play, `prepplay`): the precompile's work list with every program's guess made on `threads`
+/// threads of the lowest priority,
 /// so that the game's own work goes first, until it is done or `background_stop` is called.
 /// [items, done, failed, code words, words done].
 pub static BACKGROUND: [std::sync::atomic::AtomicU64; 5] =
@@ -1422,7 +1423,7 @@ pub fn background(src: dsconfig::zar::Source, threads: usize) {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         let t0 = Instant::now();
-        let (progs, recipes, total_words) = work_list(&src, threads);
+        let (progs, recipes, total_words) = work_list(&src, threads, true);
         let all = progs.len() + recipes.len();
         BACKGROUND[0].store(all as u64, Relaxed);
         BACKGROUND[3].store(total_words as u64, Relaxed);
@@ -1567,12 +1568,13 @@ pub fn background_stop() {
 	BACKGROUND_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The precompile's work list: the shader list's entries (`shaderlist`), else every compute
-/// program's variants (guessed, and the engine's image variants); then the player's own learned
-/// specs and graphics recipes; with the code words.
+/// The precompile's work list: every compute program's variants (guessed, and the engine's image
+/// variants; with the shader list (`shaderlist`) only with `guesses`), then the player's own
+/// learned specs and graphics recipes and the list's entries; with the code words.
 fn work_list(
 	src: &dsconfig::zar::Source,
 	threads: usize,
+	guesses: bool,
 ) -> (Vec<Prog>, Vec<(usize, usize)>, usize) {
 	// Each program's variants as its dispatches prepare them: with LOD statistics in rotation
 	// (`shaders::cs_lod_rotation`) a dispatch is prepared without them first (every first use),
@@ -1583,8 +1585,7 @@ fn work_list(
 	let mut second = Vec::new();
 	// The engine's image variants: [pipelines, code words].
 	let mut variants = [0usize; 2];
-	// (With the shader list, its entries instead of every program's guess.)
-	let guesses = if super::shaderlist::seed(src) {
+	let guesses = if super::shaderlist::seed(src) && !guesses {
 		Vec::new()
 	} else {
 		bundle_compute(src)
