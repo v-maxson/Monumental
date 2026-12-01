@@ -13,6 +13,10 @@
   and every shader in the game's files was guessed at. The rest are compiled during play, on
   two threads at the lowest priority. After a graphics driver update the whole list is
   prepared again.
+- Fixed glowing yellow patches (lighting drawn once when a level loads) in a fresh install's first
+  sessions, which stayed until a restart: the shaders the list holds are made ready when a
+  level loads, as those of your earlier sessions are, instead of at their first draw, which
+  was left out meanwhile.
 - The executable the Game page calls tested is the one Monumental is tested with.
 - A benchmark (`monumental.exe --prepare-play bench`) plays a fixed route and reports frame
   times, load times and memory.

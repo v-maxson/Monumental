@@ -316,14 +316,40 @@ fn load() {
     });
 }
 
+/// The shader list's learned compute lines (code hash, line) and graphics recipes (`seed`): their
+/// pipelines are kept alive when the title creates their shader objects, as those a recent session
+/// used are (a fresh store has no usage yet: its first session left their draws out at their first
+/// use, a target drawn once at a level's load then never again, 2026-12-01).
+static LISTED: Mutex<
+	Option<(
+		std::collections::HashSet<(u64, Seen)>,
+		std::collections::HashSet<GfxRecipe>,
+	)>,
+> = Mutex::new(None);
+
+fn listed_seen(h: u64, s: &Seen) -> bool {
+	LISTED.lock()
+		.as_ref()
+		.is_some_and(|l| l.0.contains(&(h, s.clone())))
+}
+
+fn listed_gfx(r: &GfxRecipe) -> bool {
+	LISTED.lock().as_ref().is_some_and(|l| l.1.contains(r))
+}
+
 /// Adds the shader list's entries (`shaderlist`) to the store's, in memory only: its learned
 /// compute lines and graphics recipes, its exact key specs with `exact_ok`, and the code of its
 /// programs.
 pub(crate) fn seed(text: &str, exact_ok: bool, codes: HashMap<u64, Vec<u32>>) {
 	load();
+	let mut listed = (
+		std::collections::HashSet::new(),
+		std::collections::HashSet::new(),
+	);
 	for (k, line) in text.lines().enumerate() {
 		let rank = k as u32;
 		if let Some(r) = line.strip_prefix("G ").and_then(parse_gfx) {
+			listed.1.insert(r.clone());
 			gfx_learned(|g| {
 				if g.set.insert(r.clone()) {
 					add_recipe(g, rank, r);
@@ -336,6 +362,7 @@ pub(crate) fn seed(text: &str, exact_ok: bool, codes: HashMap<u64, Vec<u32>>) {
 					.insert((h, spec_hash_of(&spec)), spec);
 			}
 		} else if let Some((h, s)) = parse(line).filter(|(_, s)| local_ok(s.local)) {
+			listed.0.insert((h, s.clone()));
 			learned(|m| {
 				let v = &mut m.entry(h).or_insert_with(|| (rank, Vec::new())).1;
 				if !v.contains(&s) {
@@ -344,6 +371,7 @@ pub(crate) fn seed(text: &str, exact_ok: bool, codes: HashMap<u64, Vec<u32>>) {
 			});
 		}
 	}
+	*LISTED.lock() = Some(listed);
 	let mut g = CODES.lock();
 	let m = g.get_or_insert_with(HashMap::new);
 	for (h, code) in codes {
@@ -959,6 +987,8 @@ fn worker() {
 	while super::vk::try_ctx().is_none() {
 		std::thread::sleep(std::time::Duration::from_millis(50));
 	}
+	// (The shader list first: its entries are made ahead and kept like the store's.)
+	super::shaderlist::seed(crate::game::source());
 	static EARLY_ONCE: std::sync::Once = std::sync::Once::new();
 	EARLY_ONCE.call_once(early);
 	loop {
@@ -1163,6 +1193,7 @@ fn run_gfx(i: usize, keep_ok: bool) {
 			ps_tr.as_ref().map(|(t, a)| (&**t, *a)),
 			&r.state,
 			keep_ok,
+			listed_gfx(&r),
 		);
 		if made == Some(true) && r.ps_seen.as_ref().is_some_and(|p| p.lod_measure) {
 			GFX_DONE[4].fetch_add(1, Ordering::Relaxed);
@@ -1372,8 +1403,10 @@ fn run(addr: u64) {
 	// again; 2026-11-19: made through the store and let go, the face encoder was compiled
 	// twice at once and its dispatch still waited 2.3 s.)
 	let mut keep_alive: Option<Spec> = None;
-	let mut specs: Vec<Spec> = Vec::new();
+	// (With whether a line of the shader list gave it.)
+	let mut specs: Vec<(Spec, bool)> = Vec::new();
 	for mut s in seen {
+		let listed = listed_seen(code_hash, &s);
 		// (Keyed as a preparation keys them now.)
 		let user_sgprs = ((s.rsrc2 >> 1) & 0x1F).min(16) as u16;
 		if let Ok((insts, plan, _)) = super::shaders::stage_plan(addr, user_sgprs, 0) {
@@ -1389,8 +1422,9 @@ fn run(addr: u64) {
 			s.batched,
 		);
 		for spec in super::shaders::dispatch_variants(spec) {
-			if !specs.contains(&spec) {
-				specs.push(spec);
+			match specs.iter_mut().find(|(x, _)| *x == spec) {
+				Some(e) => e.1 |= listed,
+				None => specs.push((spec, listed)),
 			}
 		}
 	}
@@ -1440,8 +1474,8 @@ fn run(addr: u64) {
 				keep_alive = variants.first().cloned();
 			}
 			for g in variants {
-				if !specs.contains(&g) {
-					specs.push(g);
+				if !specs.iter().any(|(x, _)| *x == g) {
+					specs.push((g, false));
 				}
 			}
 		}
@@ -1450,7 +1484,7 @@ fn run(addr: u64) {
 		DONE[3].fetch_add(1, Ordering::Relaxed);
 		return;
 	}
-	for spec in specs {
+	for (spec, listed) in specs {
 		let t = std::time::Instant::now();
 		// (Alive only while the store lacks it: later sessions find it there, and most of
 		// these programs never run.)
@@ -1459,7 +1493,7 @@ fn run(addr: u64) {
 			if alive && !super::exec::compute_pipe_stored(&tr) {
 				super::exec::precompile_translation(&tr, addr)
 			} else {
-				super::exec::precompile_or_warm(&tr, addr, true)
+				super::exec::precompile_or_warm(&tr, addr, true, listed)
 			}
 			.ok_or_else(|| "pipeline creation failed".to_string())
 		});
@@ -1583,9 +1617,10 @@ fn run_code(h: u64) {
 			let _g = super::vk::creating(|| format!("cs {h:#018x} learned spec {n}"));
 			let r = super::shaders::translate_code_for_spec(&code, h, spec).and_then(
 				|tr| {
-					super::exec::precompile_or_warm(&tr, 0, false).ok_or_else(
-						|| "pipeline creation failed".to_string(),
-					)
+					super::exec::precompile_or_warm(&tr, 0, false, false)
+						.ok_or_else(|| {
+							"pipeline creation failed".to_string()
+						})
 				},
 			);
 			match r {

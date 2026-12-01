@@ -1358,12 +1358,14 @@ pub(crate) struct GfxState {
 /// Creates the graphics pipeline of translations made ahead from shader
 /// objects (`gpu::precompile`) with `state`, under the key its draws look
 /// up: Some(true) when created here, Some(false) when it existed or was in
-/// flight, None when creating it failed.
+/// flight, None when creating it failed. Kept alive with `keep_ok` when a recent
+/// session used it or the shader list holds it (`listed`).
 pub(crate) fn precompile_gfx_translations(
 	vs: StageTr,
 	ps: Option<StageTr>,
 	state: &GfxState,
 	keep_ok: bool,
+	listed: bool,
 ) -> Option<bool> {
 	let key = GfxKey {
 		vs: vs.0.key,
@@ -1392,9 +1394,9 @@ pub(crate) fn precompile_gfx_translations(
 	if crate::gpu::pcache::crashed_skip('g', hkey) {
 		return None;
 	}
-	// (Kept alive only when a recent session used it; else made through the
-	// store and let go when the store lacks it: `precompile_or_warm`.)
-	if !(keep_ok && super::super::pipeuse::recent(hkey)) {
+	// (Kept alive only when a recent session used it or the list holds it; else made through
+	// the store and let go when the store lacks it: `precompile_or_warm`.)
+	if !(keep_ok && (listed || super::super::pipeuse::recent(hkey))) {
 		if crate::gpu::pcache::stored_cheap('g', hkey) {
 			super::PRECOMPILE_LIVE[5].fetch_add(1, Ordering::Relaxed);
 			return Some(false);

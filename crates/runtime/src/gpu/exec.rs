@@ -5078,7 +5078,8 @@ pub(crate) fn precompile_live() -> [u64; 6] {
 }
 
 /// The precompile's compute pipeline: made and kept (`precompile_translation`)
-/// when a recent session used it (`pipeuse`) and the job came with its
+/// when a recent session used it (`pipeuse`) or the shader list holds it
+/// (`listed`) and the job came with its
 /// shader object (`keep_ok`: not one queued at the session's start); else,
 /// when the store has no
 /// binaries (or cache data) for it, made through the store and let go (a
@@ -5090,9 +5091,10 @@ pub(crate) fn precompile_or_warm(
 	tr: &super::shaders::Translated,
 	addr: u64,
 	keep_ok: bool,
+	listed: bool,
 ) -> Option<bool> {
 	let key = push_key(tr.key, push_fits_tr(tr));
-	if keep_ok && super::pipeuse::recent(key) {
+	if keep_ok && (listed || super::pipeuse::recent(key)) {
 		PRECOMPILE_LIVE[0].fetch_add(1, Ordering::Relaxed);
 		return precompile_translation(tr, addr);
 	}
