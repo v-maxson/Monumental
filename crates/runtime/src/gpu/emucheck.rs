@@ -11,6 +11,8 @@
 //! no texel) are not compared and do not count: programs that run every frame
 //! with little to do are checked where they do their work. With `<min groups>`, dispatches
 //! of fewer workgroups are passed over the same way (one mesh's dispatch among smaller ones).
+//! Programs with memory atomics are not compared: a sample of groups cannot reproduce what the
+//! whole grid's atomics leave. Differences of rounding size (`near`) are counted apart.
 
 use super::cp::{Cp, Space};
 use super::desc::Tsharp;
@@ -20,25 +22,33 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Clone)]
 struct Cfg {
 	addrs: Vec<u64>,
+	/// `all`: every compute shader (its first 3 dispatches); `fmt`: those of them with a
+	/// formatted buffer.
+	all: bool,
+	fmt: bool,
 	groups: u32,
 	min_bytes: usize,
 	min_groups: u64,
 }
 
-/// `<shader>[,<shader>...][:<groups>[:<min bytes>[:<min groups>]]]`.
+/// `<shader>[,<shader>...]|all|fmt[:<groups>[:<min bytes>[:<min groups>]]]`.
 fn parse(v: &str) -> Option<Cfg> {
 	let mut it = v.split(':');
+	let first = it.next()?;
+	let fmt = first.trim() == "fmt";
+	let all = fmt || first.trim() == "all";
 	// (';' too: the run scripts split variables at commas.)
-	let addrs: Vec<u64> = it
-		.next()?
+	let addrs: Vec<u64> = first
 		.split([',', ';'])
 		.filter_map(|a| u64::from_str_radix(a.trim().trim_start_matches("0x"), 16).ok())
 		.collect();
 	let groups = it.next().and_then(|x| x.trim().parse().ok()).unwrap_or(32);
 	let min_bytes = it.next().and_then(|x| x.trim().parse().ok()).unwrap_or(0);
 	let min_groups = it.next().and_then(|x| x.trim().parse().ok()).unwrap_or(0);
-	(!addrs.is_empty()).then_some(Cfg {
+	(all || !addrs.is_empty()).then_some(Cfg {
 		addrs,
+		all,
+		fmt,
 		groups,
 		min_bytes,
 		min_groups,
@@ -81,7 +91,7 @@ pub fn arm(v: &str) -> Result<(), String> {
 		None
 	} else {
 		Some(parse(v).ok_or(
-			"usage: emucheck <hex shader>[,<hex shader>...][:<groups>[:<min bytes>[:<min groups>]]] | off",
+			"usage: emucheck <hex shader>[,<hex shader>...]|all|fmt[:<groups>[:<min bytes>[:<min groups>]]] | off",
 		)?)
 	};
 	if let Some(c) = &c {
@@ -112,7 +122,7 @@ fn cs_addr(cp: &Cp) -> u64 {
 pub fn wanted(cp: &Cp) -> bool {
 	let Some(c) = cfg() else { return false };
 	let a = cs_addr(cp);
-	c.addrs.contains(&a)
+	(c.all || c.addrs.contains(&a))
 		&& DONE.lock()
 			.unwrap()
 			.get_or_insert_with(HashMap::new)
@@ -279,6 +289,22 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		}
 	}
 	let prepared = super::shaders::prepare_compute(cp, initiator & (1 << 15) == 0);
+	if let Ok(p) = &prepared {
+		let formatted = p.tr.spec.resources.iter().any(
+			|r| matches!(r, rdna::translate::ResSpec::Buffer { format, .. } if *format != 0),
+		);
+		if c.fmt && !formatted {
+			return None;
+		}
+		crate::info!("emu check: cs {addr:#x} code {:#018x}", p.code_hash);
+	}
+	if let Some(n) = insts
+		.iter()
+		.find_map(|i| i.name().filter(|n| cross_group(n)))
+	{
+		crate::info!("emu check: cs {addr:#x}: not compared ({n}: atomics across groups)");
+		return None;
+	}
 	// `DS_EMU_RES_DUMP=1`: each buffer the dispatch binds, as it reads before the GPU runs, to
 	// emucheck_<shader>_<n>_res<slot>_<address>.bin (up to 64 MiB each).
 	if let (Ok(p), Some(dir)) = (prepared.as_ref(), crate::run_dir()) {
@@ -486,6 +512,27 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 	})
 }
 
+/// Instructions whose results depend on groups outside the interpreted sample.
+fn cross_group(name: &str) -> bool {
+	name.contains("_atomic")
+		|| ["ds_append", "ds_consume", "ds_ordered", "ds_gws"]
+			.iter()
+			.any(|p| name.starts_with(p))
+}
+
+/// Whether `a` and `b` (the bytes `mask` covers) differ only as rounding does: by at most 2 in
+/// the whole dword or in each 16-bit half, or by 1 in each byte.
+fn near(a: u32, b: u32, mask: u32) -> bool {
+	let (a, b) = (a & mask, b & mask);
+	let within = |bits: u32, most: u32| {
+		(0..32).step_by(bits as usize).all(|s| {
+			let m = u32::MAX >> (32 - bits);
+			((a >> s) & m).abs_diff((b >> s) & m) <= most
+		})
+	};
+	within(32, 2) || within(16, 2) || within(8, 1)
+}
+
 /// Compares the interpreter's writes with the GPU's (after the dispatch completed).
 pub fn compare(p: Pending) {
 	let addr = p.addr;
@@ -513,7 +560,7 @@ pub fn compare(p: Pending) {
 				(1u32 << (8 * bytes)) - 1
 			}
 		};
-		let (mut n, mut bad) = (0u64, 0u64);
+		let (mut n, mut bad, mut rounding) = (0u64, 0u64, 0u64);
 		let mut first = Vec::new();
 		let mut keys: Vec<_> =
 			p.env.texels
@@ -533,7 +580,9 @@ pub fn compare(p: Pending) {
 			}
 			n += 1;
 			let differs = (0..4).any(|k| (want[k] ^ got[k]) & mask(k) != 0);
-			if differs {
+			if differs && (0..4).all(|k| near(want[k], got[k], mask(k))) {
+				rounding += 1;
+			} else if differs {
 				bad += 1;
 				if first.len() < 12 {
 					first.push(format!(
@@ -546,7 +595,8 @@ pub fn compare(p: Pending) {
 		}
 		let level = if bad == 0 { "I" } else { "W" };
 		let msg = format!(
-			"emu check: cs {addr:#x}: image {base:#x}: {n} texels from {} groups, {bad} differ{}",
+			"emu check: cs {addr:#x}: image {base:#x}: {n} texels from {} groups, {bad} differ \
+			 ({rounding} more by rounding){}",
 			p.groups,
 			if first.is_empty() {
 				String::new()
@@ -560,16 +610,34 @@ pub fn compare(p: Pending) {
 			crate::warn!("{msg}");
 		}
 	}
-	// Buffer bytes.
-	let (mut n, mut bad) = (0u64, 0u64);
+	// Buffer bytes, by dword for `near`.
+	let gpu_byte =
+		|a: u64| super::cp::guest_readable(a, 1).then(|| unsafe { *(a as *const u8) });
+	let mut by_rounding = std::collections::HashSet::new();
+	let mut it = p.env.writes.iter().peekable();
+	while let Some(&(&a, _)) = it.peek() {
+		let d = a & !3;
+		let (mut cpu, mut gpu, mut mask) = (0u32, 0u32, 0u32);
+		while let Some((&x, &b)) = it.next_if(|&(&x, _)| x & !3 == d) {
+			if let Some(g) = gpu_byte(x) {
+				let s = 8 * (x - d) as u32;
+				cpu |= (b as u32) << s;
+				gpu |= (g as u32) << s;
+				mask |= 0xFF << s;
+			}
+		}
+		if cpu != gpu && near(cpu, gpu, mask) {
+			by_rounding.insert(d);
+		}
+	}
+	let (mut n, mut bad, mut rounding) = (0u64, 0u64, 0u64);
 	let mut first = Vec::new();
 	for (&a, &b) in &p.env.writes {
-		if !super::cp::guest_readable(a, 1) {
-			continue;
-		}
-		let g = unsafe { *(a as *const u8) };
+		let Some(g) = gpu_byte(a) else { continue };
 		n += 1;
-		if g != b {
+		if g != b && by_rounding.contains(&(a & !3)) {
+			rounding += 1;
+		} else if g != b {
 			bad += 1;
 			if first.len() < 12 {
 				first.push(format!("{a:#x}: cpu {b:02x} gpu {g:02x}"));
@@ -578,7 +646,8 @@ pub fn compare(p: Pending) {
 	}
 	if n > 0 {
 		let msg = format!(
-			"emu check: cs {addr:#x}: {n} buffer bytes from {} groups, {bad} differ{}",
+			"emu check: cs {addr:#x}: {n} buffer bytes from {} groups, {bad} differ \
+			 ({rounding} more by rounding){}",
 			p.groups,
 			if first.is_empty() {
 				String::new()
@@ -892,5 +961,21 @@ pub fn race_check(cp: &Cp, initiator: u32) {
 				changed[0] * CHUNK
 			);
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn rounding() {
+		assert!(near(0x3f80_0001, 0x3f7f_ffff, !0));
+		assert!(near(0x0394_02ed, 0x0393_02ed, !0));
+		assert!(near(0x0000_0102, 0x0000_0201, 0xFFFF));
+		assert!(!near(0x0000_7fff, 0, !0));
+		assert!(!near(0x0a88, 0x1448, !0));
+		assert!(cross_group("global_atomic_add") && cross_group("ds_append"));
+		assert!(!cross_group("ds_add_u32") && !cross_group("buffer_load_dword"));
 	}
 }
