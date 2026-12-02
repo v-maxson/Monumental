@@ -3687,15 +3687,22 @@ fn outlier_named(h: u64, addr: u64) -> u64 {
 	h
 }
 
-/// `DS_DUMP=<shader>:<pc>:<x>,<y>,<z>` (hex shader address and pc, decimal
-/// workgroup id): that compute shader's workgroup dumps its registers after
-/// the instruction at pc (`DS_EMU_CHECK` compares them with the interpreter).
+/// `DS_DUMP=<shader>:<pc>:<x>,<y>,<z>` (hex shader address, or `h` and its code hash, and pc;
+/// decimal workgroup id): that compute shader's workgroup dumps its registers after the
+/// instruction at pc (`DS_EMU_CHECK` compares them with the interpreter).
 pub(crate) fn dump_for(addr: u64) -> Option<(u32, [u32; 3])> {
-	static D: std::sync::OnceLock<Option<(u64, u32, [u32; 3])>> = std::sync::OnceLock::new();
+	static D: std::sync::OnceLock<Option<(bool, u64, u32, [u32; 3])>> =
+		std::sync::OnceLock::new();
 	let d = D.get_or_init(|| {
 		let v = std::env::var("DS_DUMP").ok()?;
 		let mut it = v.split(':');
-		let a = u64::from_str_radix(it.next()?.trim_start_matches("0x"), 16).ok()?;
+		let first = it.next()?;
+		let by_hash = first.starts_with('h');
+		let a = u64::from_str_radix(
+			first.trim_start_matches('h').trim_start_matches("0x"),
+			16,
+		)
+		.ok()?;
 		let pc = u32::from_str_radix(it.next()?.trim_start_matches("0x"), 16).ok()?;
 		let g: Vec<u32> = it
 			.next()?
@@ -3703,6 +3710,7 @@ pub(crate) fn dump_for(addr: u64) -> Option<(u32, [u32; 3])> {
 			.filter_map(|x| x.parse().ok())
 			.collect();
 		Some((
+			by_hash,
 			a,
 			pc,
 			[
@@ -3712,7 +3720,13 @@ pub(crate) fn dump_for(addr: u64) -> Option<(u32, [u32; 3])> {
 			],
 		))
 	});
-	d.and_then(|(a, pc, g)| (a == addr).then_some((pc, g)))
+	let (by_hash, a, pc, g) = (*d)?;
+	let hit = if by_hash {
+		program(addr).is_ok_and(|(_, h)| h == a)
+	} else {
+		a == addr
+	};
+	hit.then_some((pc, g))
 }
 
 /// Binding numbers of the pixel stage start here (vertex stage from 0).
