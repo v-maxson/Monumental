@@ -4719,8 +4719,15 @@ pub(crate) fn compute_pipe_known(p: &Prepared) -> bool {
 			.is_some_and(|m| m.contains_key(&key))
 }
 
+/// Whether the compute pipeline of a translation is made (a first use of a
+/// specialized key runs the run-time variant meanwhile, `shaders`).
+pub(crate) fn compute_pipe_ready(tr: &super::shaders::Translated) -> bool {
+	let key = push_key(tr.key, push_fits_tr(tr));
+	PIPES.lock().as_ref().is_some_and(|m| m.contains_key(&key))
+}
+
 /// Whether the store holds the compute pipeline of translation key `key`
-/// in either push mode (before translating).
+/// in either push mode (before translating, `shaders::fmt_run_time`).
 pub(crate) fn compute_key_stored(key: u64) -> bool {
 	super::pcache::stored_cheap('c', push_key(key, true))
 		|| super::pcache::stored_cheap('c', push_key(key, false))
@@ -4730,6 +4737,16 @@ pub(crate) fn compute_key_stored(key: u64) -> bool {
 /// creation then takes milliseconds).
 pub(crate) fn compute_pipe_stored(tr: &super::shaders::Translated) -> bool {
 	super::pcache::stored_cheap('c', push_key(tr.key, push_fits_tr(tr)))
+}
+
+/// Whether the compute pipeline of a translation is being created (a
+/// compile ahead of use, `gpu::precompile`, has it in flight).
+pub(crate) fn compute_pipe_in_flight(tr: &super::shaders::Translated) -> bool {
+	let key = push_key(tr.key, push_fits_tr(tr));
+	PIPE_FLIGHTS
+		.lock()
+		.as_ref()
+		.is_some_and(|m| m.contains_key(&key))
 }
 
 /// The graphics pipeline of a draw scanned ahead of its use (`draw`).
@@ -31618,6 +31635,7 @@ pub fn status() -> String {
         + &super::lodstats::status()
         + &super::ahead::status()
         + &super::compile::status()
+        + &super::shaders::fmt_line()
         + &cpw_lazy_line()
         + &xq_line()
         + &super::cp::past_wait_status()

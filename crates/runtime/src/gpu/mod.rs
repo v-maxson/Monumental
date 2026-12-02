@@ -2921,6 +2921,7 @@ pub fn profile_report() -> String {
 			parts.join("; ")
 		));
 	}
+	s.push_str(&shaders::fmt_line());
 	s.push_str(&vk::framewatch::line());
 	s.push_str(&exec::worker_progs_line());
 	s.push_str(&crate::pcsettings::pointer::direct_line());
