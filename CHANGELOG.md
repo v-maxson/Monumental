@@ -21,6 +21,9 @@
   shader is not ready waits for it (a short stutter) instead of being skipped, which could leave
   wrong colours or glowing patches until a level was reloaded. Shaders your preparation or earlier
   sessions made are ready in milliseconds.
+- Shaders that read packed vertex and colour data whose layout is known only when they run
+  convert it exactly as the PS5 does; before, values could be off by one step. Shaders are
+  prepared once more after this update.
 - The executable the Game page calls tested is the one Monumental is tested with.
 - A benchmark (`monumental.exe --prepare-play bench`) plays a fixed route and reports frame
   times, load times and memory.

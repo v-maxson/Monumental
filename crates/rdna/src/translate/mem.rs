@@ -1602,7 +1602,16 @@ fn load_formatted_rt(tr: &mut T, var: Word, addr: Word, n: usize) -> R<[Word; 4]
 		let maxs = e(tr.b.shift_right_logical(u, None, maxu, one_u))?;
 		let scale = e(tr.b.select(u, None, signed, maxs, maxu))?;
 		let scale = e(tr.b.convert_u_to_f(f32t, None, scale))?;
-		let nf = e(tr.b.f_div(f32t, None, xf, scale))?;
+		// Correctly rounded as the hardware's conversion (OpFDiv may be 2.5 ULP off): one
+		// fma correction by the exact remainder. For scales up to 2^16 no
+		// quotient lies near enough to a rounding tie for the correction's
+		// own error to matter.
+		let q = e(tr.b.f_div(f32t, None, xf, scale))?;
+		let nq = e(tr.b.f_negate(f32t, None, q))?;
+		let rem = tr.glsl3(f32t, GLOp::Fma, nq, scale, xf)?;
+		let unit = tr.f(1.0);
+		let inv = e(tr.b.f_div(f32t, None, unit, scale))?;
+		let nf = tr.glsl3(f32t, GLOp::Fma, rem, inv, q)?;
 		let m1 = tr.f(-1.0);
 		let nf = tr.glsl2(f32t, GLOp::FMax, nf, m1)?;
 		// FLOAT: 16 or 32 bits (the table has no other width).
