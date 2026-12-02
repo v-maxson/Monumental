@@ -27986,6 +27986,28 @@ impl Exec {
 							}) if t.ty == 13 => Some(vk::ImageViewType::TYPE_2D),
 							_ => None,
 						};
+						// A null T# (`shaders::NULL_PAGE`): the zero image,
+						// as the
+						// hardware's reads of an invalid resource return
+						// zeros.
+						if t.ty == 0 && t.base == 0 && !storage {
+							let dim = match b.kind_resource().and_then(|i| {
+								found.tr.spec.resources.get(i)
+							}) {
+								Some(rdna::translate::ResSpec::Image { dim, .. }) => *dim,
+								_ => rdna::translate::ImageDim::D2,
+							};
+							bound.imgs.push((
+								b.binding,
+								vk::DescriptorType::SAMPLED_IMAGE,
+								vk::DescriptorImageInfo {
+									sampler: vk::Sampler::null(),
+									image_view: im.dummy_view(dim)?,
+									image_layout: vk::ImageLayout::GENERAL,
+								},
+							));
+							continue;
+						}
 						let (view, image) =
 							im.view_as(t, storage, frame, want)?;
 						let ty = if storage {

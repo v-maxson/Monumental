@@ -447,6 +447,11 @@ fn next_tmpl_id() -> u64 {
 	})
 }
 
+/// Descriptor reads through a null pointer (the title leaves some tables' slots 0 and its shaders
+/// read them anyway) land here: read as zeros, as the GPU reads unmapped memory, instead of
+/// leaving the draw out. Nothing is ever mapped there.
+const NULL_PAGE: u64 = 0x1_0000;
+
 impl<'a> Reader<'a> {
 	pub fn new(code_base: u64) -> Reader<'a> {
 		Self::with_sizes(code_base, [0; 3])
@@ -557,6 +562,9 @@ impl<'a> Reader<'a> {
 			return None;
 		}
 		if !self.readable(addr, 4) {
+			if addr + 4 <= NULL_PAGE {
+				return Some(0);
+			}
 			self.unread.push((addr, 4));
 			return None;
 		}
@@ -580,6 +588,10 @@ impl<'a> Reader<'a> {
 			return false;
 		}
 		if !self.readable(addr, n) {
+			if addr + n <= NULL_PAGE {
+				out.fill(0);
+				return true;
+			}
 			self.unread.push((addr, n));
 			return false;
 		}
@@ -5827,12 +5839,16 @@ fn prepare(
 			&& src.is_some_and(|b| rd.read_into(b, &mut w[..n]));
 		if !block {
 			for (k, p) in res.dwords.iter().enumerate() {
-				w[k] = rd.eval(p, user).ok_or_else(|| {
-					format!(
-						"{:?} shader {addr:#x}: resource {i} dword {k} unresolvable ({p:?})",
-						spec.stage
-					)
-				})?;
+				let Some(v) = rd.eval(p, user) else {
+					return Err(format!(
+						"{:?} shader {addr:#x}: resource {i} dword {k} unresolvable ({p:?}; \
+						 user data {:x?}, unreadable {:x?})",
+						spec.stage,
+						&user[..user.len().min(4)],
+						rd.unread
+					));
+				};
+				w[k] = v;
 			}
 		}
 		match res.kind {
@@ -5885,7 +5901,21 @@ fn prepare(
 			}
 			ResKind::Image => {
 				let t = Tsharp::decode(&w);
-				let dim = ImageDim::from_type(t.ty, t.depth).ok_or_else(|| {
+				// A null T# (`NULL_PAGE`): the dimension its instructions address;
+				// bound as the zero image (`Exec`).
+				let ty = if t.ty == 0 && w.iter().all(|&x| x == 0) {
+					insts.iter()
+						.find(|x| {
+							x.enc == rdna::Enc::Mimg
+								&& plan.inst_res
+									.get(&x.pc)
+									.is_some_and(|r| r.0 == i)
+						})
+						.map_or(0, |x| 8 + x.mimg_dim())
+				} else {
+					t.ty
+				};
+				let dim = ImageDim::from_type(ty, t.depth).ok_or_else(|| {
 					format!(
 						"{:?} shader {addr:#x}: image resource {i} has type {}",
 						spec.stage, t.ty
