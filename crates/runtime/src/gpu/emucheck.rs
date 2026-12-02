@@ -249,6 +249,8 @@ pub struct Pending {
 	/// The dispatch's resources as the translation binds them (reported
 	/// with differences).
 	resources: Vec<String>,
+	/// The buffers it only reads, by base, as the interpreter read them.
+	inputs: Vec<(u64, Vec<u8>)>,
 }
 
 /// Interprets a sample of the dispatch's workgroups (call before the GPU
@@ -305,6 +307,40 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		crate::info!("emu check: cs {addr:#x}: not compared ({n}: atomics across groups)");
 		return None;
 	}
+	// The buffers it only reads, as the interpreter reads them (`compare_inputs`).
+	let inputs =
+		prepared.as_ref()
+			.map(|p| {
+				p.resources
+					.iter()
+					.zip(&p.tr.plan.resources)
+					.filter_map(|(r, plan)| match r {
+						super::shaders::Resolved::Buffer(v)
+							if plan.read && !plan.written =>
+						{
+							let n = v.extent().min(16 << 20);
+							let ok = n > 0
+							&& v.base >= super::resident::MIRROR_BASE
+							&& v.base + n <= super::resident::MIRROR_END
+							&& super::cp::guest_readable(v.base, n);
+							ok.then(|| {
+								(
+									v.base,
+									unsafe {
+										std::slice::from_raw_parts(
+									v.base as *const u8,
+									n as usize,
+								)
+									}
+									.to_vec(),
+								)
+							})
+						}
+						_ => None,
+					})
+					.collect()
+			})
+			.unwrap_or_default();
 	// `DS_EMU_RES_DUMP=1`: each buffer the dispatch binds, as it reads before the GPU runs, to
 	// emucheck_<shader>_<n>_res<slot>_<address>.bin (up to 64 MiB each).
 	if let (Ok(p), Some(dir)) = (prepared.as_ref(), crate::run_dir()) {
@@ -509,6 +545,7 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		addr,
 		dump,
 		resources,
+		inputs,
 	})
 }
 
@@ -713,6 +750,7 @@ pub fn compare(p: Pending) {
 			);
 		}
 	}
+	compare_inputs(addr, &p.inputs);
 	if let Some((pc, g, regs, lanes)) = &p.dump {
 		compare_dump(addr, *pc, *g, regs, *lanes);
 	}
@@ -722,6 +760,68 @@ pub fn compare(p: Pending) {
 			p.env.unmapped,
 			p.env.missing_images,
 			p.steps
+		);
+	}
+}
+
+/// Compares the pages of the buffers the dispatch only reads as front end 2's mirror holds them
+/// (what the GPU read, unless a later upload replaced them) with what the interpreter read: a
+/// page that differs while guest memory still holds the interpreter's bytes is one the GPU read
+/// stale.
+fn compare_inputs(addr: u64, inputs: &[(u64, Vec<u8>)]) {
+	const PAGE: u64 = 4096;
+	let (mut pages, mut stale, mut changed, mut first) = (0u64, 0u64, 0u64, Vec::new());
+	for (base, cpu) in inputs {
+		let end = base + cpu.len() as u64;
+		if !super::resident::backed_now(*base, cpu.len() as u64) {
+			continue;
+		}
+		let Ok(m) = super::resident::readback_now(*base, cpu.len() as u64) else {
+			continue;
+		};
+		let mut p = base & !(PAGE - 1);
+		while p < end {
+			let r = (p.max(*base) - base) as usize
+				..((p + PAGE).min(end) - base) as usize;
+			pages += 1;
+			if let Some(k) = (r.start..r.end).find(|&k| m[k] != cpu[k]) {
+				let now = unsafe {
+					std::slice::from_raw_parts(
+						(base + r.start as u64) as *const u8,
+						r.len(),
+					)
+				};
+				let same = now == &cpu[r.clone()];
+				if same {
+					stale += 1;
+				} else {
+					changed += 1;
+				}
+				if first.len() < 12 {
+					first.push(format!(
+						"{p:#x} (buffer {base:#x} +{k:#x}: mirror {:02x} interpreter {:02x}; guest memory {}; {})",
+						m[k],
+						cpu[k],
+						if same { "unchanged" } else { "written since" },
+						if super::fe2::page_valid(p) {
+							"current"
+						} else {
+							"not current"
+						}
+					));
+				}
+			}
+			p += PAGE;
+		}
+	}
+	if stale + changed > 0 {
+		crate::warn!(
+			"emu check: cs {addr:#x}: inputs: {stale} of {pages} pages differ in the mirror while guest memory is unchanged, {changed} more written since: {}",
+			first.join(", ")
+		);
+	} else if pages > 0 {
+		crate::info!(
+			"emu check: cs {addr:#x}: inputs: {pages} pages as the mirror holds them"
 		);
 	}
 }
