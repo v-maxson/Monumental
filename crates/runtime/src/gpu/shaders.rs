@@ -452,6 +452,19 @@ fn next_tmpl_id() -> u64 {
 /// leaving the draw out. Nothing is ever mapped there.
 const NULL_PAGE: u64 = 0x1_0000;
 
+/// Logs each program that read through a null pointer, once.
+fn note_null(code_base: u64, addr: u64) {
+	static SEEN: Mutex<Option<std::collections::HashSet<u64>>> = Mutex::new(None);
+	if SEEN.lock()
+		.get_or_insert_with(Default::default)
+		.insert(code_base)
+	{
+		crate::info!(
+			"shader {code_base:#x}: read at {addr:#x} through a null pointer: zeros"
+		);
+	}
+}
+
 impl<'a> Reader<'a> {
 	pub fn new(code_base: u64) -> Reader<'a> {
 		Self::with_sizes(code_base, [0; 3])
@@ -563,6 +576,7 @@ impl<'a> Reader<'a> {
 		}
 		if !self.readable(addr, 4) {
 			if addr + 4 <= NULL_PAGE {
+				note_null(self.code_base, addr);
 				return Some(0);
 			}
 			self.unread.push((addr, 4));
@@ -589,6 +603,7 @@ impl<'a> Reader<'a> {
 		}
 		if !self.readable(addr, n) {
 			if addr + n <= NULL_PAGE {
+				note_null(self.code_base, addr);
 				out.fill(0);
 				return true;
 			}
