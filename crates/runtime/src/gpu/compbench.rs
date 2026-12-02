@@ -677,6 +677,34 @@ pub fn translation_fingerprint(src: &dsconfig::zar::Source) -> Result<String, St
 	Ok(format!("{fp:016x}-{}-r{PREPARATION_RULES}", items.len()))
 }
 
+/// The spec identity of this device: the same sample's specs as the shader list's exact key
+/// specs take them (`apply_modes`), hashed, with the preparation rules. Devices whose features
+/// give the same specs share it; translator changes leave it as it is (the shader list's exact
+/// specs stay valid, while the prepared pipelines follow `translation_fingerprint`).
+pub fn spec_identity(src: &dsconfig::zar::Source) -> Result<String, String> {
+	super::vk::init().map_err(|e| format!("Vulkan: {e}"))?;
+	let mut items: Vec<(u64, u64)> = bundle_compute_sampled(src, FINGERPRINT_SAMPLE)
+		.into_iter()
+		.filter_map(|(h, _, specs)| {
+			let mut spec = specs.into_iter().next()?;
+			super::shaders::apply_modes(&mut spec, h);
+			let words = spec.to_words();
+			let s = words.bytes().fold(0xcbf2_9ce4_8422_2325u64, |a, b| {
+				(a ^ b as u64).wrapping_mul(0x100_0000_01b3)
+			});
+			Some((h, s))
+		})
+		.collect();
+	if items.is_empty() {
+		return Err("no compute programs found in the game's shader files".into());
+	}
+	items.sort_unstable();
+	let id = items.iter().fold(0xcbf2_9ce4_8422_2325u64, |a, &(h, s)| {
+		((a ^ h).wrapping_mul(0x100_0000_01b3) ^ s).wrapping_mul(0x100_0000_01b3)
+	});
+	Ok(format!("s{id:016x}-{}-r{PREPARATION_RULES}", items.len()))
+}
+
 /// The game's shader bundle files the compute programs come from, in the order they are read:
 /// the particles' bundles, then the engine's tree before the materials' (a stack), so that a
 /// program in both is the engine's and gets its image variants.

@@ -1,12 +1,13 @@
 //! The shader list: the pipelines sessions used (a full tour's and played sessions'), as the
 //! shader-spec store's lines (code hashes and what dispatches and draws bound, no game code),
 //! deflated. Lines:
-//! - `F <fingerprint>`: the translation fingerprint of the device the list was made on.
+//! - `F <identity>`: the spec identity of the device the list was made on
+//!   (`compbench::spec_identity`).
 //! - `E <code hash> <byte offset> <words>`: a program found in the executable's ELF, not in the
 //!   game's shader bundles.
 //! - learned compute lines and graphics recipes (`G`), which every device keys for itself;
 //! - exact key specs (`K`) of used pipelines no learned line keys: that device's specs, taken only
-//!   where the fingerprint is the same (`gpu::precompile`).
+//!   where the spec identity is the same (`gpu::precompile`).
 //!
 //! Made by the compile bench from a store (`precompile::list_lines`; stores of several
 //! installs concatenated, with their code files) and its usage file
@@ -74,16 +75,16 @@ pub fn seed(src: &dsconfig::zar::Source) -> bool {
 				}
 			}
 		}
-		let exact_ok =
-			super::compbench::translation_fingerprint(src).is_ok_and(|f| f == fp);
+		let id = super::compbench::spec_identity(src).unwrap_or_else(|e| e);
+		let exact_ok = id == fp;
 		crate::info!(
 			"shader list: {} programs' code found of {} named; exact key specs {}",
 			codes.len(),
 			want.len(),
 			if exact_ok {
-				"taken"
+				"taken".to_string()
 			} else {
-				"left out (another device's)"
+				format!("left out (another device's: {fp}, this one {id})")
 			}
 		);
 		super::precompile::seed(&lines, exact_ok, codes);
@@ -129,10 +130,10 @@ fn bundle_code(src: &dsconfig::zar::Source, want: &HashSet<u64>) -> HashMap<u64,
 
 /// Writes the list of the store's used entries to `out`: the exit code.
 pub fn write(src: &dsconfig::zar::Source, out: &str) -> i32 {
-	let fp = match super::compbench::translation_fingerprint(src) {
+	let fp = match super::compbench::spec_identity(src) {
 		Ok(fp) => fp,
 		Err(e) => {
-			crate::error!("shader list: no fingerprint: {e}");
+			crate::error!("shader list: no spec identity: {e}");
 			return 2;
 		}
 	};
