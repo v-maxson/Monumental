@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - From Regaliant 0.1.10, by its author:
   - Less memory: stored shaders are taken from the graphics driver's own cache first, and the
@@ -10,10 +10,12 @@
   - When Windows runs low on memory, shaders unused for a minute are let go before anything
     fails.
   - The log shows where the game's memory goes, for bug reports about running out of it.
-
-## 0.2.0
-
-- From Regaliant 0.1.10, by its author:
+  - Shaders used in the world you are playing are made ready when its level loads, however long
+    ago you played it: fewer shaders compile the first time they are seen.
+  - When the graphics card runs out of room, data goes to slower memory instead of the card being
+    overcommitted, and the log shows what holds the card's memory.
+  - The shader preparation shows how many times the graphics driver's compiler crashed (at most
+    25), and ends with a clear message past that.
   - The US release (PPSA01342) at version 1.07 is supported. It is the same game as the
     European one.
   - Fixed the game ending at DLSS's start on some PCs whose address space was already full.
