@@ -1169,6 +1169,7 @@ fn hidden_present_once() {
 			// `upscale::note_sl_present`.)
 			match crate::gpu::upscale::present_hook() {
 				Some(p) => {
+					let _call = crate::gpu::upscale::sl_present_call();
 					let _ = p(*q, &pi);
 					crate::gpu::upscale::note_sl_present();
 				}
@@ -1760,6 +1761,7 @@ pub fn present(src: Source) -> bool {
 		// (Through Streamline's present once DLSS runs: its per-frame bookkeeping.)
 		let presented = match crate::gpu::upscale::present_hook() {
 			Some(f) => {
+				let _call = crate::gpu::upscale::sl_present_call();
 				let r = f(*q, &pi);
 				crate::gpu::upscale::note_sl_present();
 				match r {
