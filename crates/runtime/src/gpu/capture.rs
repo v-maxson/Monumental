@@ -607,6 +607,16 @@ pub fn note_display_size(w: u32, h: u32) {
 	DISPLAY.store((w as u64) << 32 | h as u64, Ordering::Relaxed);
 }
 
+/// F9 in the window (dev builds): the next frame captured with the centre of the presented
+/// image watched (`capture pixel=`).
+pub fn capture_centre() {
+	let d = DISPLAY.load(Ordering::Relaxed);
+	let (x, y) = ((d >> 32) as u32 / 2, d as u32 / 2);
+	set_watch_pixel(Some((x, y)));
+	arm_next();
+	crate::info!("capture: F9, pixel {x},{y} (the centre)");
+}
+
 /// The watched pixel's position in a `w` x `h` image.
 fn scaled(x: u32, y: u32, w: u32, h: u32) -> (u32, u32) {
 	let d = DISPLAY.load(Ordering::Relaxed);
