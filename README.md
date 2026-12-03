@@ -56,15 +56,15 @@ They are from Monumental 0.2.0's built-in benchmark (`monumental.exe --prepare-p
 
 | Level | Average fps | 1% low | First load |
 |---|---|---|---|
-| Boletaria 1-1 | 46 | 26 | 57 s |
-| The Nexus | 57 | 29 | 21 s |
-| Stonefang 2-1 | 54 | 23 | 44 s |
-| Tower of Latria 3-1 | 45 | 27 | 51 s |
-| Shrine of Storms 4-1 | 48 | 23 | 41 s |
-| Valley of Defilement 5-1 | 45 | 27 | 47 s |
+| Boletaria 1-1 | 45 | 25 | 51 s |
+| The Nexus | 57 | 30 | 25 s |
+| Stonefang 2-1 | 54 | 23 | 38 s |
+| Tower of Latria 3-1 | 44 | 25 | 48 s |
+| Shrine of Storms 4-1 | 48 | 25 | 37 s |
+| Valley of Defilement 5-1 | 44 | 25 | 43 s |
 | **Whole route** | **48** | **28** | |
 
-A frame that misses the 60 Hz screen's 16.7 ms shows for 33 ms, so the 1% lows sit near 30 fps. A level's first load includes compiling the shaders it needs; later loads are faster. Over the route the game used up to 19 GB of memory and 9.7 GB of video memory.
+A frame that misses the 60 Hz screen's 16.7 ms shows for 33 ms, so the 1% lows sit near 30 fps. A level's first load includes compiling the shaders it needs; later loads are faster. Over the route the game used up to 19 GB of memory and 9.9 GB of video memory.
 
 Shader preparation happens once. The first time you press Play, the launcher compiles the shaders played sessions used, from a list that comes with Monumental: about 5.5 minutes on the PC above. After a graphics driver or port update, it compiles them again. Shaders the list does not have are compiled while you play.
 
