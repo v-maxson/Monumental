@@ -10849,6 +10849,184 @@ impl Images {
 	/// Share of zero bytes in the cached image a T# resolves to, at the T#'s
 	/// base mip (layer 0), as the GPU holds it (frame captures; compare with
 	/// the guest data).
+	/// Mip 0 of every layer of the GPU's copy of a block-compressed image (frame captures:
+	/// reflection cubes the title compresses itself), decoded by the GPU through a blit into
+	/// R16G16B16A16_SFLOAT: (key, texels of every layer). None where the format cannot be
+	/// blitted from.
+	pub fn gpu_decoded(&mut self, t: &Tsharp) -> Option<(ImageKey, Vec<u8>)> {
+		let (k, _) = self.lookup(&Self::key_of(t)?, false)?;
+		let i = self.map.get(&k)?;
+		if !is_compressed(k.format) || k.ty3d {
+			return None;
+		}
+		let src = i.image;
+		let c = ctx();
+		let f = unsafe {
+			c.instance
+				.get_physical_device_format_properties(c.pdev, k.format)
+		};
+		if !f.optimal_tiling_features
+			.contains(vk::FormatFeatureFlags::BLIT_SRC)
+		{
+			return None;
+		}
+		let layers = k.layers.max(1);
+		let size = k.width as u64 * k.height as u64 * 8 * layers as u64;
+		if size > 256 << 20 {
+			return None;
+		}
+		let fmt = vk::Format::R16G16B16A16_SFLOAT;
+		let info = vk::ImageCreateInfo::default()
+			.image_type(vk::ImageType::TYPE_2D)
+			.format(fmt)
+			.extent(vk::Extent3D {
+				width: k.width,
+				height: k.height,
+				depth: 1,
+			})
+			.mip_levels(1)
+			.array_layers(layers)
+			.samples(vk::SampleCountFlags::TYPE_1)
+			.tiling(vk::ImageTiling::OPTIMAL)
+			.usage(vk::ImageUsageFlags::TRANSFER_DST
+				| vk::ImageUsageFlags::TRANSFER_SRC)
+			.initial_layout(vk::ImageLayout::UNDEFINED);
+		let dst = unsafe { c.device.create_image(&info, None) }.ok()?;
+		let req = unsafe { c.device.get_image_memory_requirements(dst) };
+		let Some(ty) =
+			c.memory_type(req.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+		else {
+			unsafe { c.device.destroy_image(dst, None) };
+			return None;
+		};
+		let alloc = vk::MemoryAllocateInfo::default()
+			.allocation_size(req.size)
+			.memory_type_index(ty);
+		let Ok(dmem) = (unsafe { c.device.allocate_memory(&alloc, None) }) else {
+			unsafe { c.device.destroy_image(dst, None) };
+			return None;
+		};
+		let freed = || unsafe {
+			c.device.destroy_image(dst, None);
+			c.device.free_memory(dmem, None);
+		};
+		if unsafe { c.device.bind_image_memory(dst, dmem, 0) }.is_err() {
+			freed();
+			return None;
+		}
+		let Ok((buf, mem, ptr)) = c.host_buffer(size, vk::BufferUsageFlags::TRANSFER_DST)
+		else {
+			freed();
+			return None;
+		};
+		let range = vk::ImageSubresourceRange {
+			aspect_mask: vk::ImageAspectFlags::COLOR,
+			base_mip_level: 0,
+			level_count: 1,
+			base_array_layer: 0,
+			layer_count: layers,
+		};
+		let sub = vk::ImageSubresourceLayers {
+			aspect_mask: vk::ImageAspectFlags::COLOR,
+			mip_level: 0,
+			base_array_layer: 0,
+			layer_count: layers,
+		};
+		let (w, h) = (k.width as i32, k.height as i32);
+		self.one_shot(|cmd| unsafe {
+			let mb = vk::MemoryBarrier::default()
+				.src_access_mask(vk::AccessFlags::MEMORY_WRITE)
+				.dst_access_mask(vk::AccessFlags::TRANSFER_READ);
+			let to_dst = vk::ImageMemoryBarrier::default()
+				.old_layout(vk::ImageLayout::UNDEFINED)
+				.new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+				.src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+				.dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+				.dst_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+				.image(dst)
+				.subresource_range(range);
+			c.device.cmd_pipeline_barrier(
+				cmd,
+				vk::PipelineStageFlags::ALL_COMMANDS,
+				vk::PipelineStageFlags::TRANSFER,
+				vk::DependencyFlags::empty(),
+				&[mb],
+				&[],
+				&[to_dst],
+			);
+			let corners = [
+				vk::Offset3D { x: 0, y: 0, z: 0 },
+				vk::Offset3D { x: w, y: h, z: 1 },
+			];
+			let blit = vk::ImageBlit::default()
+				.src_subresource(sub)
+				.src_offsets(corners)
+				.dst_subresource(sub)
+				.dst_offsets(corners);
+			c.device.cmd_blit_image(
+				cmd,
+				src,
+				vk::ImageLayout::GENERAL,
+				dst,
+				vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+				&[blit],
+				vk::Filter::NEAREST,
+			);
+			let to_src = vk::ImageMemoryBarrier::default()
+				.old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+				.new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+				.src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+				.dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+				.src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+				.dst_access_mask(vk::AccessFlags::TRANSFER_READ)
+				.image(dst)
+				.subresource_range(range);
+			c.device.cmd_pipeline_barrier(
+				cmd,
+				vk::PipelineStageFlags::TRANSFER,
+				vk::PipelineStageFlags::TRANSFER,
+				vk::DependencyFlags::empty(),
+				&[],
+				&[],
+				&[to_src],
+			);
+			let region = vk::BufferImageCopy::default()
+				.image_subresource(sub)
+				.image_extent(vk::Extent3D {
+					width: k.width,
+					height: k.height,
+					depth: 1,
+				});
+			c.device.cmd_copy_image_to_buffer(
+				cmd,
+				dst,
+				vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+				buf,
+				&[region],
+			);
+			let hb = vk::MemoryBarrier::default()
+				.src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+				.dst_access_mask(vk::AccessFlags::HOST_READ);
+			c.device.cmd_pipeline_barrier(
+				cmd,
+				vk::PipelineStageFlags::TRANSFER,
+				vk::PipelineStageFlags::HOST,
+				vk::DependencyFlags::empty(),
+				&[hb],
+				&[],
+				&[],
+			);
+		});
+		let data = unsafe { std::slice::from_raw_parts(ptr, size as usize) }.to_vec();
+		unsafe {
+			c.device.destroy_buffer(buf, None);
+			c.device.unmap_memory(mem);
+			c.device.free_memory(mem, None);
+		}
+		freed();
+		Some((k, data))
+	}
+
 	pub fn gpu_zero_stats(&mut self, t: &Tsharp) -> Option<String> {
 		let (k, _) = self.lookup(&Self::key_of(t)?, false)?;
 		if k.ty3d || is_depth(k.format) {

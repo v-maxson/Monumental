@@ -115,7 +115,7 @@ fn finish(c: Capture, dumps: bool) {
 		.filter(|&&a| save_program(a).is_some())
 		.count();
 	let tex = if dumps {
-		dump_textures(dir, &c.textures)
+		dump_textures(dir, &c.textures) + dump_gpu_blocks(dir, &c.textures)
 	} else {
 		0
 	};
@@ -131,6 +131,46 @@ fn finish(c: Capture, dumps: bool) {
 		c.events,
 		path.display()
 	);
+}
+
+/// Writes the frame's BC6H textures (reflection cubes the title compresses itself),
+/// mip 0 of every layer decoded by the GPU, to
+/// textures/<address>_<width>x<height>x<layers>_R16G16B16A16_SFLOAT.raw, and each layer's
+/// value ranges (NaNs, infinities) to textures/cubes.txt.
+fn dump_gpu_blocks(
+	dir: &std::path::Path,
+	textures: &std::collections::BTreeMap<u64, super::desc::Tsharp>,
+) -> usize {
+	if !super::exec::enabled() {
+		return 0;
+	}
+	let tdir = dir.join("textures");
+	let mut n = 0;
+	let mut stats = String::new();
+	for t in textures.values().filter(|t| matches!(t.format, 179 | 180)) {
+		let Some((k, raw)) = super::images::with(|im| im.gpu_decoded(t)) else {
+			continue;
+		};
+		let _ = std::fs::create_dir_all(&tdir);
+		let name = format!("{:010x}_{}x{}x{}", k.base, k.width, k.height, k.layers);
+		let per = raw.len() / k.layers.max(1) as usize;
+		for (l, layer) in raw.chunks_exact(per.max(1)).enumerate() {
+			if let Some(s) = super::images::float_stats(
+				ash::vk::Format::R16G16B16A16_SFLOAT,
+				layer,
+			) {
+				stats.push_str(&format!("{name} {:?} layer {l}: {s}\n", k.format));
+			}
+		}
+		if std::fs::write(tdir.join(format!("{name}_R16G16B16A16_SFLOAT.raw")), raw).is_ok()
+		{
+			n += 1;
+		}
+	}
+	if !stats.is_empty() {
+		let _ = std::fs::write(tdir.join("cubes.txt"), stats);
+	}
+	n
 }
 
 /// Writes viewable textures (RGBA8/R8/RG8 in standard swizzles) of the frame
