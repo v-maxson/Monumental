@@ -21,6 +21,13 @@ pub struct HostAlloc;
 unsafe extern "C" {
     /// mimalloc's own: its free pages given back to Windows (`force`: all of them now).
     fn mi_collect(force: bool);
+    fn mi_is_in_heap_region(p: *const std::ffi::c_void) -> bool;
+}
+
+/// Whether mimalloc holds the memory at `p` (the memory census: its segments land wherever Windows
+/// places them, the guest range holding their 2-6 TiB hints).
+pub fn owns(p: u64) -> bool {
+    MODE.load(Ordering::Acquire) == MIMALLOC && unsafe { mi_is_in_heap_region(p as *const std::ffi::c_void) }
 }
 
 /// The heap's free pages given back to Windows (the commit guard, `exec::maybe_evict_pipes`): with

@@ -1509,40 +1509,46 @@ impl FreeTracked for ash::Device {
 /// (the largest eight; a place in the code `file:line` where no name is given), and the rest
 /// (the driver's and the libraries' own); system memory the port allocated beside it.
 pub fn mem_owners_line() -> String {
-    let mut by: std::collections::HashMap<(&'static str, u32), (u64, u64)> = std::collections::HashMap::new();
+    type Owners = std::collections::HashMap<(&'static str, u32), (u64, u64)>;
+    let (mut by, mut by_host): (Owners, Owners) = Default::default();
     let (mut local, mut host, mut n) = (0u64, 0u64, 0u64);
     if let Some(m) = TRACKED.lock().as_ref() {
         for &(tag, line, size, dl) in m.values() {
             n += 1;
+            let e = if dl { &mut by } else { &mut by_host }.entry((tag, line)).or_default();
+            e.0 += size;
+            e.1 += 1;
             if dl {
                 local += size;
-                let e = by.entry((tag, line)).or_default();
-                e.0 += size;
-                e.1 += 1;
             } else {
                 host += size;
             }
         }
     }
-    let mut v: Vec<((&'static str, u32), (u64, u64))> = by.into_iter().collect();
-    v.sort_by(|a, b| b.1.0.cmp(&a.1.0));
-    let parts: Vec<String> = v
-        .iter()
-        .take(8)
-        .map(|((tag, line), (bytes, count))| {
-            let name = if *line == 0 { tag.to_string() } else { format!("{}:{line}", tag.rsplit(['/', '\\']).next().unwrap_or(tag)) };
-            format!("{name} {} MiB ({count})", bytes >> 20)
-        })
-        .collect();
+    let owners = |m: Owners| -> String {
+        let mut v: Vec<((&'static str, u32), (u64, u64))> = m.into_iter().collect();
+        v.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+        v.iter()
+            .take(8)
+            .map(|((tag, line), (bytes, count))| {
+                let name = if *line == 0 { tag.to_string() } else { format!("{}:{line}", tag.rsplit(['/', '\\']).next().unwrap_or(tag)) };
+                format!("{name} {} MiB ({count})", bytes >> 20)
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let parts = owners(by);
+    // (System memory by owner too: the guest memory's imports among them are the guest's own pages.)
+    let host_parts = owners(by_host);
     let used = CTX.get().and_then(|c| c.device_budget());
     let (heap, rest) = match used {
         Some((u, b)) => (format!("{} of {} MiB", u >> 20, b >> 20), format!("{} MiB", u.saturating_sub(local) >> 20)),
         None => ("?".to_string(), "?".to_string()),
     };
     format!(
-        "video memory by owner: the device-local heap {heap} used; the port's {} MiB in {n} allocations ({}), the driver's and libraries' own (pipelines' code, the swapchain, DLSS, the mirror's tables) {rest}; the port's system memory for the GPU {} MiB; mirror blocks and image slabs kept within the budget {}",
+        "video memory by owner: the device-local heap {heap} used; the port's {} MiB in {n} allocations ({}), the driver's and libraries' own (pipelines' code, the swapchain, DLSS, the mirror's tables) {rest}; the port's system memory for the GPU {} MiB ({host_parts}); mirror blocks and image slabs kept within the budget {}",
         local >> 20,
-        parts.join(", "),
+        parts,
         host >> 20,
         PAST_BUDGET.load(std::sync::atomic::Ordering::Relaxed)
     )

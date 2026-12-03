@@ -1311,6 +1311,8 @@ pub fn commit_census() -> String {
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let t0 = std::time::Instant::now();
     let (mut guest, mut low, mut high, mut mapped, mut image, mut regions) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+    // (The host heap's segments, wherever they are: mimalloc says which.)
+    let mut heap = 0u64;
     // (`DS_MEM_TOP=1`, diagnosis: the largest committed allocations outside the guest range, by
     // their allocation base: (committed bytes, regions, the protections seen).)
     let top_wanted = env_is("DS_MEM_TOP", "1");
@@ -1332,6 +1334,7 @@ pub fn commit_census() -> String {
                 e.2 |= info.Protect;
             }
             match info.Type {
+                MEM_PRIVATE if crate::heap::owns(start) => heap += size,
                 MEM_PRIVATE if (GUEST_BASE..GUEST_END).contains(&start) => guest += size,
                 MEM_PRIVATE if start < GUEST_BASE => low += size,
                 MEM_PRIVATE => high += size,
@@ -1356,15 +1359,17 @@ pub fn commit_census() -> String {
         String::new()
     };
     format!(
-        "memory: private commit {:.2} GiB, working set {:.2} GiB (Windows); committed: guest range {:.2} GiB, below it {:.2}, above it {:.2}, mapped sections {:.2}, modules {:.2} ({regions} regions, {} ms){top}",
+        "memory: private commit {:.2} GiB, working set {:.2} GiB (Windows); committed: guest range {:.2} GiB, the host heap {:.2}, below the guest range {:.2}, above it {:.2}, mapped sections {:.2}, modules {:.2} ({regions} regions, {} ms); translations held {}{top}",
         if ok { gib(c.PrivateUsage as u64) } else { f64::NAN },
         if ok { gib(c.WorkingSetSize as u64) } else { f64::NAN },
         gib(guest),
+        gib(heap),
         gib(low),
         gib(high),
         gib(mapped),
         gib(image),
-        t0.elapsed().as_millis()
+        t0.elapsed().as_millis(),
+        crate::gpu::shaders::translations_held()
     )
 }
 

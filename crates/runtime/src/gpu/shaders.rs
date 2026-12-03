@@ -283,6 +283,12 @@ pub struct Translated {
     pub spec: Spec,
 }
 
+/// The translations held (`TRANSLATIONS`): their count and their SPIR-V's size (the memory census).
+pub fn translations_held() -> String {
+    let (n, words) = TRANSLATIONS.lock().as_ref().map_or((0, 0), |m| (m.len(), m.values().map(|t| t.out.spirv.len()).sum::<usize>()));
+    format!("{n} ({} MiB of SPIR-V)", (words * 4) >> 20)
+}
+
 pub(crate) fn hash_words(w: &[u32]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     w.hash(&mut h);
