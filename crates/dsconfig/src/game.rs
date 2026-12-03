@@ -1,24 +1,39 @@
-//! The game folder's checks: Demon's Souls (PS5, PPSA01341) at version 01.007.000, with its
-//! executable and its two libraries decrypted, and its data folders. The runtime checks the
-//! same at start and the launcher when a folder is chosen; both show `Problem`'s text. The game
+//! The game folder's checks: Demon's Souls (PS5, PPSA01341 or PPSA01342) at version 01.007.000,
+//! with its executable and its two libraries decrypted, and its data folders. The runtime checks
+//! the same at start and the launcher when a folder is chosen; both show `Problem`'s text. The game
 //! can also be a `.zar` archive of that folder (`zar`, since 2026-11-23), read in place.
 
 use crate::zar::Source;
 use std::path::{Path, PathBuf};
 
-/// The release the port was made and tested with (Europe).
+/// The release the port was made with (Europe).
 pub const TITLE_ID: &str = "PPSA01341";
 
-/// Demon's Souls' PS5 title ids (PPSA0134x: the regions' releases). Only PPSA01341 was tested;
-/// the others are taken when their version matches (the executable's fingerprint says whether
-/// its code is the tested one).
+/// The releases the port supports, with their regions: Europe's and the Americas'. Their 1.07
+/// update is the same game: Sony's two update packages are byte for byte the same in 51.6 of
+/// their 53.8 GB and differ only in a 28 MB metadata area of the last 110 MB, smaller than the
+/// executable; a US copy runs as Europe's.
+pub const RELEASES: [(&str, &str); 2] = [("PPSA01341", "Europe"), ("PPSA01342", "the Americas")];
+
+/// The region of a supported release (None: another id).
+pub fn release_region(id: &str) -> Option<&'static str> {
+	RELEASES.iter()
+		.find(|(r, _)| *r == id)
+		.map(|(_, region)| *region)
+}
+
+/// Demon's Souls' PS5 title ids (PPSA0134x: the regions' releases). PPSA01341 and PPSA01342 are
+/// supported (`RELEASES`); another is taken when its version matches (the executable's
+/// fingerprint says whether its code is the tested one).
 pub fn is_demons_souls(id: &str) -> bool {
 	id.len() == 9 && id.starts_with("PPSA0134") && id.as_bytes()[8].is_ascii_digit()
 }
 /// The one version the port supports.
 pub const VERSION: &str = "01.007.000";
-/// The application folder's usual name.
+/// The application folder's usual name (Europe's release; `APP_DIRS` has both).
 pub const APP_DIR: &str = "PPSA01341-app0";
+/// The supported releases' usual application folder names.
+pub const APP_DIRS: [&str; 2] = ["PPSA01341-app0", "PPSA01342-app0"];
 /// The decrypted executable this port was made and tested with (SHA-256).
 pub const TESTED_EBOOT: &str = "2cd9b9b4fc3972b9dfc47e2be202638074f3da074fb0db80ea3160152c99852a";
 /// The title's own libraries the port loads (decrypted, in `sce_module`).
@@ -92,7 +107,7 @@ impl std::fmt::Display for Problem {
 			}
 			Problem::OtherGame(id) => write!(
 				f,
-				"This folder holds another game ({id}). This port runs the PS5 game Demon's Souls (PPSA01341)."
+				"This folder holds another game ({id}). This port runs the PS5 game Demon's Souls (PPSA01341 or PPSA01342)."
 			),
 			Problem::Version(v) => write!(
 				f,
@@ -130,14 +145,14 @@ fn has_param(d: &Path) -> bool {
 	d.join("sce_sys").join("param.json").is_file()
 }
 
-/// The application folder at or under `dir`: `dir` itself, its `PPSA01341-app0`, or one
-/// folder further down (a dump's folder holding the application folder).
+/// The application folder at or under `dir`: `dir` itself, its `PPSA01341-app0` or
+/// `PPSA01342-app0`, or one folder further down (a dump's folder holding the application folder).
 pub fn locate(dir: &Path) -> Option<PathBuf> {
 	if has_param(dir) {
 		return Some(dir.to_path_buf());
 	}
-	if has_param(&dir.join(APP_DIR)) {
-		return Some(dir.join(APP_DIR));
+	if let Some(d) = APP_DIRS.iter().map(|a| dir.join(a)).find(|d| has_param(d)) {
+		return Some(d);
 	}
 	let mut subs: Vec<PathBuf> = std::fs::read_dir(dir)
 		.ok()?
@@ -147,8 +162,8 @@ pub fn locate(dir: &Path) -> Option<PathBuf> {
 		.collect();
 	subs.sort();
 	subs.into_iter().find_map(|s| {
-		[s.clone(), s.join(APP_DIR)]
-			.into_iter()
+		std::iter::once(s.clone())
+			.chain(APP_DIRS.iter().map(|a| s.join(a)))
 			.find(|d| has_param(d))
 	})
 }
@@ -377,6 +392,39 @@ mod tests {
 			std::fs::write(code.join("sce_module").join(m), b"\x7fELF....").unwrap();
 		}
 		app
+	}
+
+	#[test]
+	fn us_release() {
+		assert_eq!(release_region("PPSA01341"), Some("Europe"));
+		assert_eq!(release_region("PPSA01342"), Some("the Americas"));
+		assert_eq!(release_region("PPSA01343"), None);
+		assert!(is_demons_souls("PPSA01342"));
+		// (A US dump: its PPSA01342-app0 folder under the dump's folder, found by its name
+		// and by the folder search one level down; its title id taken as it
+		// is.)
+		let tmp = std::env::temp_dir()
+			.join(format!("dsconfig-game-us-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&tmp);
+		let eu = fake(&tmp.join("staging"), VERSION, true);
+		let dump = tmp.join("Demon-Souls-US");
+		std::fs::create_dir_all(&dump).unwrap();
+		let app = dump.join("PPSA01342-app0");
+		std::fs::rename(&eu, &app).unwrap();
+		std::fs::write(
+			app.join("sce_sys").join("param.json"),
+			format!(
+				"{{\"titleId\": \"PPSA01342\", \"contentVersion\": \"{VERSION}\"}}"
+			),
+		)
+		.unwrap();
+		assert_eq!(locate(&dump).as_deref(), Some(app.as_path()));
+		for d in [&dump, &app, &tmp] {
+			let g = check(d).unwrap();
+			assert_eq!(g.id, "PPSA01342");
+			assert_eq!(g.app, app);
+		}
+		let _ = std::fs::remove_dir_all(&tmp);
 	}
 
 	#[test]

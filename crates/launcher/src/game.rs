@@ -99,7 +99,7 @@ pub fn build(app: &mut App) {
 		unsafe {
 			ui::set_text(
 				h(app.game.status),
-				"Choose the game's folder or its .zar archive: the PS5 game Demon's Souls (PPSA01341), version 01.007.000, with its executable decrypted.",
+				"Choose the game's folder or its .zar archive: the PS5 game Demon's Souls (PPSA01341 or PPSA01342), version 01.007.000, with its executable decrypted.",
 			)
 		};
 		app.game.ok = false;
@@ -198,12 +198,15 @@ pub fn check(app: &mut App, dir: &Path, keep: bool) {
 				g.version,
 				ui::short(&g.app, 90)
 			);
-			if g.id != dsconfig::game::TITLE_ID {
-				t.push_str(&format!(
-					"\nThis is the {} release. The port was tested with {}.",
-					g.id,
-					dsconfig::game::TITLE_ID
-				));
+			match dsconfig::game::release_region(&g.id) {
+				Some(region) => t.push_str(&format!(
+					"\nThe release for {region} ({}).",
+					g.id
+				)),
+				None => t.push_str(&format!(
+					"\nThis is the {} release. The port was made for PPSA01341 and PPSA01342.",
+					g.id
+				)),
 			}
 			match dsconfig::game::tested_executable(&g) {
 				Ok(true) => {}
@@ -580,7 +583,7 @@ pub fn command(app: &mut App, id: i32, code: u32) {
 		(ID_BROWSE, 0) => {
 			if let Some(p) = ui::pick_folder(
 				app.hwnd,
-				"The Demon's Souls game folder (PPSA01341, 01.007.000)",
+				"The Demon's Souls game folder (PPSA01341 or PPSA01342, 01.007.000)",
 			) {
 				unsafe { ui::set_text(h(app.game.dir), &p.display().to_string()) };
 				check_field(app);
@@ -589,7 +592,7 @@ pub fn command(app: &mut App, id: i32, code: u32) {
 		(ID_ZAR, 0) => {
 			if let Some(p) = ui::pick_file(
 				app.hwnd,
-				"The Demon's Souls game as a .zar archive (PPSA01341, 01.007.000)",
+				"The Demon's Souls game as a .zar archive (PPSA01341 or PPSA01342, 01.007.000)",
 				".zar archives",
 				"*.zar",
 				None,
