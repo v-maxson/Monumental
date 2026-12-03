@@ -31,7 +31,7 @@ The launcher can pack the game folder into one .zar archive, which the game read
 
 An archive made by another tool should work too if it holds the game folder (the one with eboot.bin and sce_sys) at its top or one folder down. Choose it with **.zar file...**.
 
-**What you trade.** Measured on the tested PC (Ryzen 9 5900X, RTX 4090, both copies on the same NVMe drive):
+**What you trade.** Measured by Regaliant's author (Ryzen 9 5900X, RTX 4090, both copies on the same NVMe drive):
 
 | | Game folder | .zar archive |
 | --- | --- | --- |

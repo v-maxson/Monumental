@@ -4,7 +4,7 @@
 
 ## Tested
 
-One PC: Ryzen 9 5900X (12 cores), 32 GB of memory, NVIDIA RTX 4090 (driver 610.88), Windows 11.
+Ryzen 7 9700X (8 cores), 32 GB of memory, NVIDIA RTX 5070 (driver 617.42), Windows 11. The measurements and simulations below come from Regaliant's author, on a Ryzen 9 5900X with an RTX 4090 (driver 610.88).
 
 ## Memory
 
@@ -12,7 +12,7 @@ Measured on that PC: the game reserves about 35 to 40 GB of memory and page file
 
 ## Graphics card
 
-The card needs Vulkan 1.3. Only an RTX 4090 was tested. Smaller cards were simulated on it by giving the game less video memory. That shows how much memory the game needs, but not how fast a smaller card is.
+The card needs Vulkan 1.3. Only an RTX 5070 and an RTX 4090 were tested. Smaller cards were simulated on the 4090 by giving the game less video memory. That shows how much memory the game needs, but not how fast a smaller card is.
 
 - **12 GB or more:** the game fits.
 - **8 to 12 GB:** in busy places the game keeps some textures in system memory. The picture stays right. The frame rate there can drop.

@@ -28,7 +28,7 @@ What you need
 - A processor with AVX2 (Intel from 2013 on, AMD Ryzen).
 - Disk space: up to 4 GB for prepared shaders, besides the game files.
 
-Tested: Ryzen 9 5900X (12 cores), 32 GB of memory and an NVIDIA RTX 4090. See "System
+Tested: Ryzen 7 9700X (8 cores), 32 GB of memory and an NVIDIA RTX 5070. See "System
 requirements" for what was measured and what is estimated.
 
 
@@ -203,20 +203,21 @@ each of its steps.
 
 System requirements
 -------------------
-Tested on one PC: Ryzen 9 5900X (12 cores), 32 GB of memory, NVIDIA RTX 4090 with driver
-610.88, Windows 11.
+Tested on: Ryzen 7 9700X (8 cores), 32 GB of memory, NVIDIA RTX 5070 with driver 617.42,
+Windows 11. The measurements and simulations below come from Regaliant's author, on a Ryzen 9
+5900X with an RTX 4090.
 
-Memory, measured there: the game reserves about 35 to 40 GB of memory and page file. While you
-play an area it keeps about 4 to 5 GB in active use. 32 GB is recommended. The graphics card
-reads part of the game's memory directly, and Windows lets it use about half of the installed
-memory for that. 16 GB has not been tested on a real PC. In a simulation of a 16 GB PC on the
-tested PC, the game played every tested level at the same frame rates, and a first session's
-level loads took about as long. With 16 GB, keep Windows' page file on automatic and about 30 GB
-free on the system drive.
+Memory, measured on that PC: the game reserves about 35 to 40 GB of memory and page file. While
+you play an area it keeps about 4 to 5 GB in active use. 32 GB is recommended. The graphics
+card reads part of the game's memory directly, and Windows lets it use about half of the
+installed memory for that. 16 GB has not been tested on a real PC. In a simulation of a 16 GB
+PC on that PC, the game played every tested level at the same frame rates, and a first
+session's level loads took about as long. With 16 GB, keep Windows' page file on automatic and
+about 30 GB free on the system drive.
 
-Graphics card: Vulkan 1.3. Only an RTX 4090 was tested. Smaller cards were simulated on it by
-giving the game less video memory. That shows how much memory the game needs, but not how fast
-a smaller card is.
+Graphics card: Vulkan 1.3. Only an RTX 5070 and an RTX 4090 were tested. Smaller cards were
+simulated on the 4090 by giving the game less video memory. That shows how much memory the game
+needs, but not how fast a smaller card is.
 - 12 GB or more: the game fits.
 - 8 to 12 GB: in busy places the game keeps some textures in system memory. The picture stays
   right. The frame rate there can drop.
