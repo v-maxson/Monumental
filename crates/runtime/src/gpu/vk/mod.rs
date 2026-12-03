@@ -654,6 +654,18 @@ fn init_inner() -> Result<(), String> {
         if has_fault {
             dexts.push(ash::ext::device_fault::NAME.as_ptr());
         }
+        // (`DS_DRIVER_MEM=1`, diagnosis: the driver's device memory events, `driver_mem_line`.)
+        let has_dmr = std::env::var("DS_DRIVER_MEM").ok().as_deref() == Some("1")
+            && instance
+                .enumerate_device_extension_properties(pdev)
+                .unwrap_or_default()
+                .iter()
+                .any(|e| CStr::from_ptr(e.extension_name.as_ptr()) == ash::ext::device_memory_report::NAME);
+        if has_dmr {
+            dexts.push(ash::ext::device_memory_report::NAME.as_ptr());
+        }
+        let mut dmr_f = vk::PhysicalDeviceDeviceMemoryReportFeaturesEXT::default().device_memory_report(true);
+        let mut dmr_ci = vk::DeviceDeviceMemoryReportCreateInfoEXT::default().pfn_user_callback(Some(driver_mem_event));
         let want_ckpt = std::env::var("DS_GPU_CHECKPOINTS").ok().as_deref() == Some("1");
         let has_ckpt = want_ckpt
             && instance
@@ -1071,6 +1083,9 @@ fn init_inner() -> Result<(), String> {
         if has_fault {
             dci = dci.push_next(&mut fault_f);
         }
+        if has_dmr {
+            dci = dci.push_next(&mut dmr_f).push_next(&mut dmr_ci);
+        }
         if has_stats {
             dci = dci.push_next(&mut stats_f);
         }
@@ -1477,6 +1492,46 @@ impl Ctx {
 /// Each allocation: (its tag's file or name, its line or 0, bytes, in a device-local heap).
 static TRACKED: parking_lot::Mutex<Option<std::collections::HashMap<u64, (&'static str, u32, u64, bool)>>> = parking_lot::Mutex::new(None);
 
+/// `DS_DRIVER_MEM=1`: every device memory object the driver reports (`VK_EXT_device_memory_report`:
+/// the port's own allocations, its imports and the driver's internal ones), by its id: (object
+/// type, heap, bytes, imported).
+static DRIVER_MEM: parking_lot::Mutex<Option<std::collections::HashMap<u64, (vk::ObjectType, u32, u64, bool)>>> = parking_lot::Mutex::new(None);
+
+unsafe extern "system" fn driver_mem_event(data: *const vk::DeviceMemoryReportCallbackDataEXT<'_>, _user: *mut std::ffi::c_void) {
+    let d = unsafe { &*data };
+    let mut g = DRIVER_MEM.lock();
+    let m = g.get_or_insert_with(std::collections::HashMap::new);
+    match d.ty {
+        vk::DeviceMemoryReportEventTypeEXT::ALLOCATE => {
+            m.insert(d.memory_object_id, (d.object_type, d.heap_index, d.size, false));
+        }
+        vk::DeviceMemoryReportEventTypeEXT::IMPORT => {
+            m.insert(d.memory_object_id, (d.object_type, d.heap_index, d.size, true));
+        }
+        vk::DeviceMemoryReportEventTypeEXT::FREE | vk::DeviceMemoryReportEventTypeEXT::UNIMPORT => {
+            m.remove(&d.memory_object_id);
+        }
+        _ => {}
+    }
+}
+
+/// The driver's device memory now by object type and heap (`DS_DRIVER_MEM=1`; empty without it).
+pub fn driver_mem_line() -> String {
+    let g = DRIVER_MEM.lock();
+    let Some(m) = g.as_ref() else { return String::new() };
+    let mut by: std::collections::HashMap<(String, u32), (u64, u64)> = std::collections::HashMap::new();
+    for &(ty, heap, size, imported) in m.values() {
+        let name = if imported { format!("{ty:?} imported") } else { format!("{ty:?}") };
+        let e = by.entry((name, heap)).or_default();
+        e.0 += size;
+        e.1 += 1;
+    }
+    let mut v: Vec<_> = by.into_iter().collect();
+    v.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+    let parts: Vec<String> = v.iter().map(|((name, heap), (bytes, n))| format!("{name} heap {heap} {} MiB ({n})", bytes >> 20)).collect();
+    format!("; the driver's device memory report: {}", parts.join(", "))
+}
+
 /// Notes an allocation for the census: `name` for a fixed owner, else the caller's place
 /// (`alloc` and the buffer helpers are `#[track_caller]`).
 pub fn track_mem(mem: vk::DeviceMemory, name: Option<&'static str>, at: &'static std::panic::Location<'static>, size: u64, local: bool) {
@@ -1546,11 +1601,12 @@ pub fn mem_owners_line() -> String {
         None => ("?".to_string(), "?".to_string()),
     };
     format!(
-        "video memory by owner: the device-local heap {heap} used; the port's {} MiB in {n} allocations ({}), the driver's and libraries' own (pipelines' code, the swapchain, DLSS, the mirror's tables) {rest}; the port's system memory for the GPU {} MiB ({host_parts}); mirror blocks and image slabs kept within the budget {}",
+        "video memory by owner: the device-local heap {heap} used; the port's {} MiB in {n} allocations ({}), the driver's and libraries' own (pipelines' code, the swapchain, DLSS, the mirror's tables) {rest}; the port's system memory for the GPU {} MiB ({host_parts}); mirror blocks and image slabs kept within the budget {}{}",
         local >> 20,
         parts,
         host >> 20,
-        PAST_BUDGET.load(std::sync::atomic::Ordering::Relaxed)
+        PAST_BUDGET.load(std::sync::atomic::Ordering::Relaxed),
+        driver_mem_line()
     )
 }
 
