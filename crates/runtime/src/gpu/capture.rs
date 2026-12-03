@@ -41,6 +41,61 @@ pub fn arm_next() {
 	ARMED.store(super::FRAMES.load(Ordering::SeqCst) + 1, Ordering::SeqCst);
 }
 
+/// `DS_HOT_WATCH=<hex code hash>` (dev builds): after each direct dispatch of that compute
+/// program, the float images it wrote are read back; the first time one holds values over 1000,
+/// NaNs or infinities (`images::float_hot`) it is logged and the next frame captured.
+fn hot_watch_hash() -> Option<u64> {
+	static H: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+	*H.get_or_init(|| {
+		let v = std::env::var("DS_HOT_WATCH").ok()?;
+		u64::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok()
+	})
+}
+
+static HOT_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the dispatch just recorded is `DS_HOT_WATCH`'s program (still unseen hot).
+pub fn hot_watched(cp: &Cp) -> bool {
+	crate::DEV
+		&& !HOT_SEEN.load(Ordering::Relaxed)
+		&& super::exec::enabled()
+		&& hot_watch_hash().is_some_and(|h| {
+			super::shaders::program(super::emucheck::cs_addr(cp))
+				.is_ok_and(|(_, c)| c == h)
+		})
+}
+
+/// `DS_HOT_WATCH`'s check of the completed dispatch.
+pub fn hot_check(cp: &Cp, initiator: u32) {
+	let Ok(p) = super::shaders::prepare_compute(cp, initiator & (1 << 15) == 0) else {
+		return;
+	};
+	for (i, r) in p.resources.iter().enumerate() {
+		let super::shaders::Resolved::Image(t) = r else {
+			continue;
+		};
+		if !p.tr.plan.resources[i].written {
+			continue;
+		}
+		let Some(fmt) = super::images::vk_format(t.format) else {
+			continue;
+		};
+		let Ok((raw, w, h, _)) = super::images::with(|im| im.snapshot_raw(t)) else {
+			continue;
+		};
+		if let Some(r) = super::images::float_hot(fmt, &raw, w) {
+			HOT_SEEN.store(true, Ordering::Relaxed);
+			arm_next();
+			crate::warn!(
+				"hot watch: cs {:#x} wrote image {:#x} {w}x{h} {fmt:?}: {r}; capturing the next frame",
+				super::emucheck::cs_addr(cp),
+				t.base
+			);
+			return;
+		}
+	}
+}
+
 pub fn capturing() -> bool {
 	crate::DEV && ACTIVE.try_lock().is_some_and(|g| g.is_some())
 }
@@ -101,6 +156,7 @@ pub fn on_flip(flip: u64) {
 			textures: Default::default(),
 		});
 		CAPTURE_ON.store(true, Ordering::SeqCst);
+		HOT_LEFT.store(HOT_DISPATCHES, Ordering::Relaxed);
 		crate::info!("capture: recording the frame after flip {flip}");
 	}
 }
@@ -655,6 +711,47 @@ pub fn capture_centre() {
 	set_watch_pixel(Some((x, y)));
 	arm_next();
 	crate::info!("capture: F9, pixel {x},{y} (the centre)");
+}
+
+/// Captures (GPU execution): the first dispatches whose written float images hold values over 1000,
+/// NaNs or infinities are reported with those of the images they read, and their buffers dumped.
+const HOT_DISPATCHES: u64 = 8;
+static HOT_LEFT: AtomicU64 = AtomicU64::new(0);
+
+/// `HOT_LEFT`'s report of dispatch `p` (completed): whether one was made.
+fn hot_images(p: &super::shaders::Prepared, s: &mut String) -> bool {
+	if HOT_LEFT.load(Ordering::Relaxed) == 0 || !super::exec::enabled() {
+		return false;
+	}
+	let hot = |t: &super::desc::Tsharp| {
+		let fmt = super::images::vk_format(t.format)?;
+		let (raw, w, h, _) = super::images::with(|im| im.snapshot_raw(t)).ok()?;
+		super::images::float_hot(fmt, &raw, w)
+			.map(|r| format!("image {:#x} {w}x{h} {fmt:?}: {r}", t.base))
+	};
+	let images = || {
+		p.resources.iter().enumerate().filter_map(|(i, r)| match r {
+			super::shaders::Resolved::Image(t) => Some((i, t)),
+			_ => None,
+		})
+	};
+	let written: Vec<String> = images()
+		.filter(|(i, _)| p.tr.plan.resources[*i].written)
+		.filter_map(|(_, t)| hot(t))
+		.collect();
+	if written.is_empty() {
+		return false;
+	}
+	HOT_LEFT.fetch_sub(1, Ordering::Relaxed);
+	for r in written {
+		let _ = writeln!(s, "      hot after dispatch, written: {r}");
+	}
+	for (_, t) in images().filter(|(i, _)| !p.tr.plan.resources[*i].written) {
+		if let Some(r) = hot(t) {
+			let _ = writeln!(s, "      hot after dispatch, read: {r}");
+		}
+	}
+	true
 }
 
 /// The watched pixel's position in a `w` x `h` image.
@@ -1372,7 +1469,11 @@ pub fn dispatch(cp: &Cp, what: &str) {
 				let _ = writeln!(s, "      {l}");
 			}
 			note_textures(&mut c.textures, &p);
-			if let Some(limit) = buffer_dump_limit(p.addr).filter(|_| dumps) {
+			let hot = hot_images(&p, &mut s);
+			if let Some(limit) = buffer_dump_limit(p.addr)
+				.filter(|_| dumps)
+				.or(hot.then_some(64 << 20))
+			{
 				// The buffers as the completed dispatch left them.
 				let dir = crate::run_dir().map(|d| d.join("dispatches"));
 				for (i, r) in p.resources.iter().enumerate() {

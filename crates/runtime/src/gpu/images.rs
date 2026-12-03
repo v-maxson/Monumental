@@ -1450,6 +1450,67 @@ pub fn float_stats(format: vk::Format, raw: &[u8]) -> Option<String> {
 	Some(parts.join("; "))
 }
 
+/// The texels of a float image (`float_stats`' formats, rows of `width`) with a channel over
+/// 1000 in magnitude (images of several channels), NaN or infinite: their count, bounding box
+/// and the largest one's position and value. None when there are none, or when they are over a
+/// tenth of the image.
+pub fn float_hot(format: vk::Format, raw: &[u8], width: u32) -> Option<String> {
+	use vk::Format as F;
+	let (channels, half) = match format {
+		F::R16G16B16A16_SFLOAT => (4, true),
+		F::R16G16_SFLOAT => (2, true),
+		F::R16_SFLOAT => (1, true),
+		F::R32G32B32A32_SFLOAT => (4, false),
+		F::R32G32_SFLOAT => (2, false),
+		F::R32_SFLOAT => (1, false),
+		_ => return None,
+	};
+	let size = if half { 2 } else { 4 };
+	let w = width.max(1) as usize;
+	let (mut n, mut lo, mut hi, mut top) = (0u64, (usize::MAX, usize::MAX), (0, 0), None);
+	for (i, texel) in raw.chunks_exact(size * channels).enumerate() {
+		let v: Vec<f32> = texel
+			.chunks_exact(size)
+			.map(|p| {
+				if half {
+					half_to_f32(u16::from_le_bytes([p[0], p[1]]))
+				} else {
+					f32::from_le_bytes([p[0], p[1], p[2], p[3]])
+				}
+			})
+			.collect();
+		let m = v.iter().fold(0f32, |m, x| {
+			if x.is_finite() {
+				m.max(x.abs())
+			} else {
+				f32::INFINITY
+			}
+		});
+		// (Single-channel images only for NaNs and infinities: the title's distance tiles
+		// hold 3000.)
+		if m <= 1000.0 || (channels == 1 && m.is_finite()) {
+			continue;
+		}
+		let (x, y) = (i % w, i / w);
+		n += 1;
+		lo = (lo.0.min(x), lo.1.min(y));
+		hi = (hi.0.max(x), hi.1.max(y));
+		if top.as_ref().is_none_or(|(tm, _, _)| m > *tm) {
+			top = Some((m, (x, y), v));
+		}
+	}
+	// (Over a tenth of the image out of range: a fill value the title chose, such as a far
+	// distance, not an anomaly.)
+	if n as usize * 10 > raw.len() / (size * channels) {
+		return None;
+	}
+	let (_, (x, y), v) = top?;
+	Some(format!(
+		"{n} texels over 1000, NaN or infinite in ({},{})..({},{}); largest at ({x},{y}): {v:?}",
+		lo.0, lo.1, hi.0, hi.1
+	))
+}
+
 /// A render target or depth/stencil attachment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Target {
@@ -11683,6 +11744,11 @@ impl Images {
 				format!("{:010x}_{}x{}_{:?}", k.base, k.width, k.height, k.format);
 			if let Some(s) = float_stats(k.format, &raw) {
 				stats.push_str(&format!("{name}: {s}\n"));
+			}
+			// Where the out-of-range values are, and the raw texels to look at them.
+			if let Some(h) = float_hot(k.format, &raw, k.width) {
+				stats.push_str(&format!("{name}: hot: {h}\n"));
+				let _ = std::fs::write(dir.join(format!("{name}.raw")), &raw);
 			}
 			let Some(rgba) = to_rgba8(k.format, &raw) else {
 				continue;

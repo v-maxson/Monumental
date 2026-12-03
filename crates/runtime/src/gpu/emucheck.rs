@@ -114,7 +114,7 @@ pub fn arm(v: &str) -> Result<(), String> {
 /// Checks done so far per shader (the first 3 dispatches are checked).
 static DONE: std::sync::Mutex<Option<HashMap<u64, u32>>> = std::sync::Mutex::new(None);
 
-fn cs_addr(cp: &Cp) -> u64 {
+pub(super) fn cs_addr(cp: &Cp) -> u64 {
 	((cp.reg(Space::Sh, 0x20C) as u64) | ((cp.reg(Space::Sh, 0x20D) as u64 & 0xFF) << 32)) << 8
 }
 

@@ -8792,6 +8792,10 @@ impl Cp {
 						self.sync();
 						super::emucheck::compare(c);
 					}
+					if super::capture::hot_watched(self) {
+						self.sync();
+						super::capture::hot_check(self, p(3));
+					}
 				} else {
 					// Graphics ring: [offset from the SET_BASE base,
 					// initiator];
