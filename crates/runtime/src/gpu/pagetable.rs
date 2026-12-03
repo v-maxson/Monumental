@@ -14,6 +14,7 @@
 //! windows' memory, which stays until no batch can use it (`exec`'s
 //! graveyard).
 
+use crate::gpu::vk::FreeTracked as _;
 use super::vk::{ctx, Ctx};
 use ash::vk;
 use parking_lot::Mutex;
@@ -198,7 +199,7 @@ pub(super) fn submit_pending(c: &Ctx, cwait: u64) -> Result<(), String> {
                 c.device.destroy_fence(f.fence, None);
                 c.device.free_command_buffers(up.pool, &[f.cmd]);
                 c.device.destroy_buffer(f.staging, None);
-                c.device.free_memory(f.mem, None);
+                c.device.free_tracked(f.mem, None);
             }
         }
         !done
@@ -289,7 +290,7 @@ pub fn read_entry(guest: u64) -> Option<u64> {
         c.device.destroy_fence(fence, None);
         c.device.destroy_command_pool(pool, None);
         c.device.destroy_buffer(hb, None);
-        c.device.free_memory(hm, None);
+        c.device.free_tracked(hm, None);
         ok.then_some(v)
     }
 }

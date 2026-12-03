@@ -270,7 +270,9 @@ pub fn left_out() -> Vec<(&'static str, u64)> {
         ("dispatches left out", exec::SKIPPED.load(Relaxed)),
         ("shader invocations stopped by the loop watchdog", exec::WATCHDOG_STOPS.load(Relaxed)),
         ("images not made", images::IMAGE_FAILS.load(Relaxed)),
-        ("mirror placements bound as zeros", images::ZERO_PLACEMENTS.load(Relaxed)),
+        // (A placement the mirror refuses falls back to the guest memory's import, then a copy;
+        // only a binding every fallback failed reads zeros.)
+        ("buffer bindings read as zeros", images::BINDINGS_FALLBACK[1].load(Relaxed)),
     ]
     .into_iter()
     .filter(|&(_, n)| n > 0)
