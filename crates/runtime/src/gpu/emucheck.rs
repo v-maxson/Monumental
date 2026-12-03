@@ -332,40 +332,6 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		crate::info!("emu check: cs {addr:#x}: not compared ({n}: atomics across groups)");
 		return None;
 	}
-	// The buffers it only reads, as the interpreter reads them (`compare_inputs`).
-	let inputs =
-		prepared.as_ref()
-			.map(|p| {
-				p.resources
-					.iter()
-					.zip(&p.tr.plan.resources)
-					.filter_map(|(r, plan)| match r {
-						super::shaders::Resolved::Buffer(v)
-							if plan.read && !plan.written =>
-						{
-							let n = v.extent().min(16 << 20);
-							let ok = n > 0
-							&& v.base >= super::resident::MIRROR_BASE
-							&& v.base + n <= super::resident::MIRROR_END
-							&& super::cp::guest_readable(v.base, n);
-							ok.then(|| {
-								(
-									v.base,
-									unsafe {
-										std::slice::from_raw_parts(
-									v.base as *const u8,
-									n as usize,
-								)
-									}
-									.to_vec(),
-								)
-							})
-						}
-						_ => None,
-					})
-					.collect()
-			})
-			.unwrap_or_default();
 	// `DS_EMU_RES_DUMP=1`: each buffer the dispatch binds, as it reads before the GPU runs, to
 	// emucheck_<shader>_<n>_res<slot>_<address>.bin (up to 64 MiB each).
 	if let (Ok(p), Some(dir)) = (prepared.as_ref(), crate::run_dir()) {
@@ -395,7 +361,8 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		}
 	}
 	let resources = prepared
-		.map(|p| super::shaders::describe_resources(&p))
+		.as_ref()
+		.map(super::shaders::describe_resources)
 		.unwrap_or_default();
 	let sh = |i: u32| cp.reg(Space::Sh, i);
 	let rsrc2 = sh(0x213);
@@ -575,6 +542,40 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		}
 		return None;
 	}
+	// The buffers it only reads, as the interpreter reads them (`compare_inputs`).
+	let inputs =
+		prepared.as_ref()
+			.map(|p| {
+				p.resources
+					.iter()
+					.zip(&p.tr.plan.resources)
+					.filter_map(|(r, plan)| match r {
+						super::shaders::Resolved::Buffer(v)
+							if plan.read && !plan.written =>
+						{
+							let n = v.extent().min(16 << 20);
+							let ok = n > 0
+							&& v.base >= super::resident::MIRROR_BASE
+							&& v.base + n <= super::resident::MIRROR_END
+							&& super::cp::guest_readable(v.base, n);
+							ok.then(|| {
+								(
+									v.base,
+									unsafe {
+										std::slice::from_raw_parts(
+									v.base as *const u8,
+									n as usize,
+								)
+									}
+									.to_vec(),
+								)
+							})
+						}
+						_ => None,
+					})
+					.collect()
+			})
+			.unwrap_or_default();
 	crate::info!(
 		"emu check: cs {addr:#x}: interpreted {n} of {total} groups ({steps} instructions, {} ms)",
 		t0.elapsed().as_millis()

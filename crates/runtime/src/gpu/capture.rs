@@ -98,45 +98,6 @@ pub fn hot_check(cp: &Cp, initiator: u32) {
 	}
 }
 
-/// Whether the program at `addr` is `DS_HOT_WATCH`'s (dev builds).
-pub fn hot_watch_addr(addr: u64) -> bool {
-	crate::DEV
-		&& hot_watch_hash()
-			.is_some_and(|h| super::shaders::program(addr).is_ok_and(|(_, c)| c == h))
-}
-
-/// `DS_HOT_WATCH`'s program's image table as bound (the spec's dimension, the entries' views'
-/// dimension, each entry's T# and the cached image its view is of): logged when it changes.
-pub fn hot_watch_table(
-	frame: u64,
-	spec: Option<&rdna::translate::ResSpec>,
-	dim: rdna::translate::ImageDim,
-	seen: &[(usize, super::desc::Tsharp, Option<super::images::ImageKey>)],
-) {
-	static LAST: Mutex<String> = Mutex::new(String::new());
-	let entries: Vec<String> = seen
-		.iter()
-		.map(|(k, t, key)| {
-			let img = key.map_or("none".into(), |i| {
-				format!(
-					"{}x{}x{} {:?} cube {} levels {}",
-					i.width, i.height, i.layers, i.format, i.cube, i.levels
-				)
-			});
-			format!(
-				"{k}: {:#x} f{} type {} {}x{}x{} -> {img}",
-				t.base, t.format, t.ty, t.width, t.height, t.depth
-			)
-		})
-		.collect();
-	let s = format!("spec {spec:?}, views {dim:?}; {}", entries.join("; "));
-	let mut last = LAST.lock();
-	if *last != s {
-		crate::info!("hot watch: frame {frame}: image table {s}");
-		*last = s;
-	}
-}
-
 pub fn capturing() -> bool {
 	crate::DEV && ACTIVE.try_lock().is_some_and(|g| g.is_some())
 }
@@ -230,10 +191,10 @@ fn finish(c: Capture, dumps: bool) {
 	);
 }
 
-/// Writes the frame's BC6H textures (reflection cubes the title compresses itself),
-/// mip 0 of every layer decoded by the GPU, to
-/// textures/<address>_<width>x<height>x<layers>_R16G16B16A16_SFLOAT.raw, and each layer's
-/// value ranges (NaNs, infinities) to textures/cubes.txt.
+/// Writes the frame's BC6H textures (reflection cubes the title compresses itself), every
+/// mip level of every layer decoded by the GPU, to
+/// textures/<address>_<width>x<height>x<layers>_m<level>_R16G16B16A16_SFLOAT.raw, and each
+/// level's and layer's value ranges (NaNs, infinities) to textures/cubes.txt.
 fn dump_gpu_blocks(
 	dir: &std::path::Path,
 	textures: &std::collections::BTreeMap<u64, super::desc::Tsharp>,
@@ -245,23 +206,31 @@ fn dump_gpu_blocks(
 	let mut n = 0;
 	let mut stats = String::new();
 	for t in textures.values().filter(|t| matches!(t.format, 179 | 180)) {
-		let Some((k, raw)) = super::images::with(|im| im.gpu_decoded(t)) else {
-			continue;
-		};
-		let _ = std::fs::create_dir_all(&tdir);
-		let name = format!("{:010x}_{}x{}x{}", k.base, k.width, k.height, k.layers);
-		let per = raw.len() / k.layers.max(1) as usize;
-		for (l, layer) in raw.chunks_exact(per.max(1)).enumerate() {
-			if let Some(s) = super::images::float_stats(
-				ash::vk::Format::R16G16B16A16_SFLOAT,
-				layer,
-			) {
-				stats.push_str(&format!("{name} {:?} layer {l}: {s}\n", k.format));
+		for level in 0.. {
+			let Some((k, w, h, raw)) =
+				super::images::with(|im| im.gpu_decoded(t, level))
+			else {
+				break;
+			};
+			let _ = std::fs::create_dir_all(&tdir);
+			let name = format!("{:010x}_{w}x{h}x{}_m{level}", k.base, k.layers);
+			let per = raw.len() / k.layers.max(1) as usize;
+			for (l, layer) in raw.chunks_exact(per.max(1)).enumerate() {
+				if let Some(s) = super::images::float_stats(
+					ash::vk::Format::R16G16B16A16_SFLOAT,
+					layer,
+				) {
+					stats.push_str(&format!(
+						"{name} {:?} layer {l}: {s}\n",
+						k.format
+					));
+				}
 			}
-		}
-		if std::fs::write(tdir.join(format!("{name}_R16G16B16A16_SFLOAT.raw")), raw).is_ok()
-		{
-			n += 1;
+			if std::fs::write(tdir.join(format!("{name}_R16G16B16A16_SFLOAT.raw")), raw)
+				.is_ok()
+			{
+				n += 1;
+			}
 		}
 	}
 	if !stats.is_empty() {

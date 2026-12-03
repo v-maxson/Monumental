@@ -28071,11 +28071,6 @@ impl Exec {
 						let mut infos = Vec::with_capacity(
 							rdna::translate::IMAGE_TABLE_LEN as usize,
 						);
-						let watch = super::capture::hot_watch_addr(
-							super::images::BINDING_SHADER
-								.with(|s| s.get()),
-						);
-						let mut seen = Vec::new();
 						for k in
 							0..rdna::translate::IMAGE_TABLE_LEN as usize
 						{
@@ -28092,9 +28087,6 @@ impl Exec {
 											view,
 											image,
 										)) => {
-											if watch {
-												seen.push((k, t, im.key_for(image)));
-											}
 											bound.images.push(image);
 											Some(view)
 										}
@@ -28115,15 +28107,6 @@ impl Exec {
 								image_layout:
 									vk::ImageLayout::GENERAL,
 							});
-						}
-						if watch {
-							let i = b.kind_resource().unwrap_or(0);
-							super::capture::hot_watch_table(
-								frame,
-								found.tr.spec.resources.get(i),
-								dim,
-								&seen,
-							);
 						}
 						bound.img_arrays.push((
 							b.binding,

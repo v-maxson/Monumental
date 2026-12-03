@@ -1135,7 +1135,32 @@ fn is_block(fmt: u16) -> bool {
 	(169..=182).contains(&fmt)
 }
 
+/// Whether `k` can be a block view (`Images::block_copies`): 8- or 16-byte texels, one per
+/// block of a block-compressed texture.
+fn block_shaped(k: &ImageKey) -> bool {
+	!is_compressed(k.format) && !k.ty3d && matches!(texel_bytes(k.format), 8 | 16)
+}
+
+/// The hash of guest [base, base+n) (None: not readable now). Past 256 KiB, of 1,024 64-byte
+/// samples spread over it: memory given to another texture is rewritten throughout, and block
+/// views are hashed at each storage binding.
+fn guest_hash_of(base: u64, n: u64) -> Option<u64> {
+	if !super::cp::guest_readable(base, n) {
+		return None;
+	}
+	if n <= 256 << 10 {
+		return Some(hash_bytes(base, n as usize));
+	}
+	let step = (n / 1024) & !63;
+	Some((0..1024).fold(n, |h, i| {
+		(h ^ hash_bytes(base + i * step, 64))
+			.wrapping_mul(0x0000_0100_0000_01B3)
+			.rotate_left(29)
+	}))
+}
+
 /// Bytes per texel (per 4x4 block for compressed formats); 0 if unknown.
+
 pub fn texel_bytes(f: vk::Format) -> u32 {
 	use vk::Format as F;
 	match f {
@@ -1650,6 +1675,10 @@ pub struct Image {
 	/// re-upload leaves such a part as it is while its guest bytes stay
 	/// the same (`choose_2d`).
 	gpu_parts: Vec<(u32, u32, u64)>,
+	/// Block-shaped images (`block_shaped`): the bytes and hash of their guest memory when GPU
+	/// work last bound them for writing. GPU writes never reach guest memory, so a change
+	/// means the memory was reused and the blocks are not the texture's there now.
+	guest_hash: Option<(u64, u64)>,
 	/// GPU-written images: the write generation of each mip level a
 	/// storage view last had as its base (a storage view writes its base
 	/// level only), 0 for levels never bound so (`block_copies`).
@@ -7671,6 +7700,7 @@ impl Images {
 				write_gen: prev.write_gen,
 				block_gen: 0,
 				gpu_parts: Vec::new(),
+				guest_hash: prev.guest_hash,
 				mip_gens: Vec::new(),
 				span: 0,
 				layout: None,
@@ -7961,6 +7991,14 @@ impl Images {
 		out
 	}
 
+	/// Whether block view `i`'s guest bytes are as when GPU work last bound it for writing
+	/// (`Image::guest_hash`): else its memory was reused and its blocks are an earlier
+	/// texture's.
+	fn guest_unchanged(i: &Image) -> bool {
+		i.guest_hash
+			.is_some_and(|(n, h)| guest_hash_of(i.key.base, n) == Some(h))
+	}
+
 	/// The mip tail of block-compressed texture `k` stored through a view
 	/// of the tail block (`BlockCopy::tail`), newer than its last copy: the
 	/// view, its write generation and the tail mips with whole blocks.
@@ -8002,6 +8040,7 @@ impl Images {
 					&& i.key.height == lay.block_h
 					&& i.write_gen > dst.block_gen
 			})
+			.filter(|i| Self::guest_unchanged(i))
 			.max_by_key(|i| i.write_gen)?;
 		Some((src.image, src.write_gen, regions))
 	}
@@ -8034,6 +8073,7 @@ impl Images {
 						&& i.key.height == bh
 						&& i.write_gen > dst.block_gen
 				})
+				.filter(|i| Self::guest_unchanged(i))
 				.max_by_key(|i| i.write_gen);
 			let tail = self.tail_blocks(k, dst, bytes);
 			if src.is_none() && tail.is_none() {
@@ -8725,6 +8765,7 @@ impl Images {
 					write_gen: 0,
 					block_gen: 0,
 					gpu_parts: Vec::new(),
+					guest_hash: None,
 					mip_gens: Vec::new(),
 					span: 0,
 					layout: None,
@@ -8804,6 +8845,7 @@ impl Images {
 				write_gen: 0,
 				block_gen: 0,
 				gpu_parts: Vec::new(),
+				guest_hash: None,
 				mip_gens: Vec::new(),
 				span: 0,
 				layout: None,
@@ -9924,6 +9966,7 @@ impl Images {
 					write_gen: 0,
 					block_gen: 0,
 					gpu_parts: Vec::new(),
+					guest_hash: None,
 					mip_gens: Vec::new(),
 					span: 0,
 					layout: None,
@@ -10917,10 +10960,14 @@ impl Images {
 	/// reflection cubes the title compresses itself), decoded by the GPU through a blit into
 	/// R16G16B16A16_SFLOAT: (key, texels of every layer). None where the format cannot be
 	/// blitted from.
-	pub fn gpu_decoded(&mut self, t: &Tsharp) -> Option<(ImageKey, Vec<u8>)> {
+	pub fn gpu_decoded(
+		&mut self,
+		t: &Tsharp,
+		level: u32,
+	) -> Option<(ImageKey, u32, u32, Vec<u8>)> {
 		let (k, _) = self.lookup(&Self::key_of(t)?, false)?;
 		let i = self.map.get(&k)?;
-		if !is_compressed(k.format) || k.ty3d {
+		if !is_compressed(k.format) || k.ty3d || level >= k.levels {
 			return None;
 		}
 		let src = i.image;
@@ -10935,7 +10982,8 @@ impl Images {
 			return None;
 		}
 		let layers = k.layers.max(1);
-		let size = k.width as u64 * k.height as u64 * 8 * layers as u64;
+		let (w, h) = ((k.width >> level).max(1), (k.height >> level).max(1));
+		let size = w as u64 * h as u64 * 8 * layers as u64;
 		if size > 256 << 20 {
 			return None;
 		}
@@ -10944,8 +10992,8 @@ impl Images {
 			.image_type(vk::ImageType::TYPE_2D)
 			.format(fmt)
 			.extent(vk::Extent3D {
-				width: k.width,
-				height: k.height,
+				width: w,
+				height: h,
 				depth: 1,
 			})
 			.mip_levels(1)
@@ -10996,7 +11044,11 @@ impl Images {
 			base_array_layer: 0,
 			layer_count: layers,
 		};
-		let (w, h) = (k.width as i32, k.height as i32);
+		let src_sub = vk::ImageSubresourceLayers {
+			mip_level: level,
+			..sub
+		};
+		let (wi, hi) = (w as i32, h as i32);
 		self.one_shot(|cmd| unsafe {
 			let mb = vk::MemoryBarrier::default()
 				.src_access_mask(vk::AccessFlags::MEMORY_WRITE)
@@ -11020,10 +11072,10 @@ impl Images {
 			);
 			let corners = [
 				vk::Offset3D { x: 0, y: 0, z: 0 },
-				vk::Offset3D { x: w, y: h, z: 1 },
+				vk::Offset3D { x: wi, y: hi, z: 1 },
 			];
 			let blit = vk::ImageBlit::default()
-				.src_subresource(sub)
+				.src_subresource(src_sub)
 				.src_offsets(corners)
 				.dst_subresource(sub)
 				.dst_offsets(corners);
@@ -11057,8 +11109,8 @@ impl Images {
 			let region = vk::BufferImageCopy::default()
 				.image_subresource(sub)
 				.image_extent(vk::Extent3D {
-					width: k.width,
-					height: k.height,
+					width: w,
+					height: h,
 					depth: 1,
 				});
 			c.device.cmd_copy_image_to_buffer(
@@ -11088,7 +11140,7 @@ impl Images {
 			c.device.free_memory(mem, None);
 		}
 		freed();
-		Some((k, data))
+		Some((k, w, h, data))
 	}
 
 	pub fn gpu_zero_stats(&mut self, t: &Tsharp) -> Option<String> {
@@ -11981,11 +12033,6 @@ impl Images {
 	}
 
 	/// Which cached image a T# resolves to now (frame captures).
-	/// The key of the cached image `image`.
-	pub fn key_for(&self, image: vk::Image) -> Option<ImageKey> {
-		self.map.values().find(|i| i.image == image).map(|i| i.key)
-	}
-
 	pub fn describe(&self, t: &Tsharp) -> String {
 		let Some(key) = Self::key_of(t) else {
 			return "unsupported format".into();
@@ -12353,6 +12400,18 @@ impl Images {
 			}
 			img.mip_gens[m] = seq;
 			img.writer = BINDING_SHADER.with(|s| s.get());
+			if block_shaped(&key) {
+				let k = img.key;
+				let n = if img.span > 0 {
+					img.span
+				} else {
+					k.width as u64
+						* k.height as u64
+						* k.layers.max(1) as u64
+						* texel_bytes(k.format) as u64
+				};
+				img.guest_hash = guest_hash_of(k.base, n).map(|h| (n, h));
+			}
 			if !img.gpu_written {
 				crate::info!(
 					"images: {:#x} {}x{} {:?} becomes a storage image (was uploaded: {}; shader {:#x})",
