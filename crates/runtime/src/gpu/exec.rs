@@ -4320,6 +4320,9 @@ fn compute_pipeline(out: &rdna::translate::Output, push_mode: bool, cache_key: O
             // `pcache::create_with`.)
             let make = |via: super::pcache::Via| -> Result<vk::Pipeline, String> {
                 let mut ci = ci;
+                if via.fail_on_compile {
+                    ci = ci.flags(ci.flags | vk::PipelineCreateFlags::FAIL_ON_PIPELINE_COMPILE_REQUIRED);
+                }
                 let mut f2 = vk::PipelineCreateFlags2CreateInfoKHR::default().flags(vk::PipelineCreateFlags2KHR::from_raw(ci.flags.as_raw() as u64 | super::vk::pbin::CAPTURE_DATA));
                 if via.capture {
                     ci = ci.push_next(&mut f2);
@@ -4334,13 +4337,17 @@ fn compute_pipeline(out: &rdna::translate::Output, push_mode: bool, cache_key: O
                     };
                     ci.p_next = &bi as *const super::vk::pbin::BinaryInfo as *const std::ffi::c_void;
                 }
-                c.device.create_compute_pipelines(via.cache, &[ci], None).map(|v| v[0]).map_err(|(_, e)| format!("compute pipeline: {e}"))
+                match c.device.create_compute_pipelines(via.cache, &[ci], None) {
+                    Ok(v) => Ok(v[0]),
+                    Err((_, vk::Result::PIPELINE_COMPILE_REQUIRED)) => Err(super::pcache::COMPILE_REQUIRED.to_string()),
+                    Err((_, e)) => Err(format!("compute pipeline: {e}")),
+                }
             };
             // (The module as the driver gets it: `module_code`'s declaration included.)
             let _crumb = super::pcache::Crumb::set(|| format!("compute pipeline c{:016x}", cache_key.unwrap_or(0)), || vec![("cs", module_code(&out.spirv).into_owned())]);
             let pipeline = match cache_key {
                 Some(k) => super::pcache::create_with('c', k, super::pcache::translated_fingerprint(&[&out.spirv]), make),
-                None => make(super::pcache::Via { cache: vk::PipelineCache::null(), capture: false, binaries: None }),
+                None => make(super::pcache::Via { cache: vk::PipelineCache::null(), capture: false, binaries: None, fail_on_compile: false }),
             };
             c.device.destroy_shader_module(module, None);
             match pipeline {
