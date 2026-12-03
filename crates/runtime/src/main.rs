@@ -3539,6 +3539,7 @@ This happens when other software takes that range. Restart the PC and try again.
 	// (Windows of the guest range other memory of the process held at its reservation, issue
 	// #15.)
 	mem::note_host_holes();
+	mem::note_address_space();
 	info!(
 		"files: {:?} layout, settings and saves in {}, logs and caches in {}",
 		cfg.paths.layout,
