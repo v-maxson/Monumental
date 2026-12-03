@@ -1551,6 +1551,7 @@ fn graphics_pipeline(key: &GfxKey, hkey: u64, vs: StageTr, ps: Option<StageTr>, 
     if crate::gpu::pcache::crashed_skip('g', hkey) {
         return Err(format!("g{hkey:016x} left out: its compile crashed this graphics driver before (crashed.txt)"));
     }
+    let (vs_code, ps_code) = (vs.0.spirv(), ps.map_or(Vec::new(), |p| p.0.spirv()));
     unsafe {
         let mut stages_p = vec![(vs.0, vk::ShaderStageFlags::VERTEX)];
         if let Some(p) = ps {
@@ -1569,7 +1570,7 @@ fn graphics_pipeline(key: &GfxKey, hkey: u64, vs: StageTr, ps: Option<StageTr>, 
             m
         };
         let g = super::super::vk::creating(|| format!("vs {:#x}", vs.1));
-        let mut modules = vec![(vk::ShaderStageFlags::VERTEX, module(&vs.0.out.spirv)?)];
+        let mut modules = vec![(vk::ShaderStageFlags::VERTEX, module(&vs_code)?)];
         drop(g);
         super::super::vk::name_object(modules[0].1, &format!("vs {:#x}", vs.1));
         if let Some(mask) = key.rect_gs {
@@ -1593,7 +1594,7 @@ fn graphics_pipeline(key: &GfxKey, hkey: u64, vs: StageTr, ps: Option<StageTr>, 
                 }
             }
             let g = super::super::vk::creating(|| format!("ps {:#x}", p.1));
-            modules.push((vk::ShaderStageFlags::FRAGMENT, module(&p.0.out.spirv)?));
+            modules.push((vk::ShaderStageFlags::FRAGMENT, module(&ps_code)?));
             drop(g);
             super::super::vk::name_object(modules[modules.len() - 1].1, &format!("ps {:#x}", p.1));
         }
@@ -1686,21 +1687,20 @@ fn graphics_pipeline(key: &GfxKey, hkey: u64, vs: StageTr, ps: Option<StageTr>, 
         // the rect-list geometry shader is made from.)
         let fp = {
             let gs = [key.rect_gs.unwrap_or(u32::MAX), vs.0.out.param_mask];
-            let ps_code: &[u32] = ps.map_or(&[], |p| p.0.out.spirv.as_slice());
             // (The barycentric geometry shader's version and inputs: pipelines
             // without one keep their fingerprints.)
             match bary_gs_of(key, vs, ps) {
-                Some((_, batch)) => crate::gpu::pcache::translated_fingerprint(&[&vs.0.out.spirv, &gs, ps_code, &[BARY_GS_VERSION, batch as u32]]),
-                None => crate::gpu::pcache::translated_fingerprint(&[&vs.0.out.spirv, &gs, ps_code]),
+                Some((_, batch)) => crate::gpu::pcache::translated_fingerprint(&[&vs_code, &gs, &ps_code, &[BARY_GS_VERSION, batch as u32]]),
+                None => crate::gpu::pcache::translated_fingerprint(&[&vs_code, &gs, &ps_code]),
             }
         };
         let _crumb = crate::gpu::pcache::Crumb::set(
             || format!("graphics pipeline g{hkey:016x}: vs {:#x} (translation {:016x}), ps {}, rect-list gs {:?}, barycentric gs {}", vs.1, vs.0.key, ps.map_or("none".to_string(), |p| format!("{:#x} (translation {:016x})", p.1, p.0.key)), key.rect_gs, bary_gs_of(key, vs, ps).is_some()),
             || {
                 // (The modules as the driver gets them: `module_code`'s declaration included.)
-                let mut v = vec![("vs", super::module_code(&vs.0.out.spirv).into_owned())];
-                if let Some(p) = ps {
-                    v.push(("ps", super::module_code(&p.0.out.spirv).into_owned()));
+                let mut v = vec![("vs", super::module_code(&vs_code).into_owned())];
+                if ps.is_some() {
+                    v.push(("ps", super::module_code(&ps_code).into_owned()));
                 }
                 v
             },

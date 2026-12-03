@@ -3995,7 +3995,7 @@ fn compute_pipe_with(tr: &super::shaders::Translated, addr: u64, created: &std::
 fn compute_pipe_create(tr: &super::shaders::Translated, addr: u64, push_mode: bool, key: u64, created: &std::cell::Cell<bool>) -> Result<Pipe, String> {
     created.set(true);
     let t0 = std::time::Instant::now();
-    let pipe = compute_pipeline(&tr.out, push_mode, Some(key))?;
+    let pipe = compute_pipeline(&tr.out, &tr.spirv(), push_mode, Some(key))?;
     super::compile::note_program(addr);
     super::precompile::note_compute_pipeline(addr, tr);
     PIPES_CREATED[0].fetch_add(1, Ordering::Relaxed);
@@ -4007,7 +4007,7 @@ fn compute_pipe_create(tr: &super::shaders::Translated, addr: u64, push_mode: bo
     super::hitch::note_since(super::hitch::Kind::Pipeline, t0, || format!("cs {addr:#x}"));
     let ms = t0.elapsed().as_millis();
     if ms >= 200 {
-        crate::info!("gpu: compute pipeline for cs {:#x} ({} SPIR-V words) took {ms} ms", addr, tr.out.spirv.len());
+        crate::info!("gpu: compute pipeline for cs {:#x} ({} SPIR-V words) took {ms} ms", addr, tr.spirv_words());
     }
     Ok(keep_pipe(&PIPES, key, pipe))
 }
@@ -4305,7 +4305,7 @@ pub(super) static FORCE_NONCE: std::sync::atomic::AtomicBool = std::sync::atomic
 /// pipeline cache (`--compile-bench`): how long its creation took.
 pub(super) fn bench_compute_pipeline(tr: &super::shaders::Translated) -> Result<std::time::Duration, String> {
     let t = std::time::Instant::now();
-    let pipe = compute_pipeline(&tr.out, push_fits_tr(tr), None)?;
+    let pipe = compute_pipeline(&tr.out, &tr.spirv(), push_fits_tr(tr), None)?;
     let d = t.elapsed();
     super::pstats::report(pipe.pipeline, &format!("compile bench {:#018x}", tr.key));
     unsafe {
@@ -4322,7 +4322,7 @@ pub(super) fn bench_compute_pipeline(tr: &super::shaders::Translated) -> Result<
 /// `DS_CB_MEMTEST`): pipeline, layout and set layout.
 pub(super) fn store_compute_pipeline_parts(tr: &super::shaders::Translated) -> Result<(vk::Pipeline, vk::PipelineLayout, vk::DescriptorSetLayout), String> {
     let push_mode = push_fits_tr(tr);
-    let pipe = compute_pipeline(&tr.out, push_mode, Some(push_key(tr.key, push_mode)))?;
+    let pipe = compute_pipeline(&tr.out, &tr.spirv(), push_mode, Some(push_key(tr.key, push_mode)))?;
     Ok((pipe.pipeline, pipe.layout, pipe.set_layout))
 }
 
@@ -4343,7 +4343,7 @@ pub(super) fn destroy_pipeline_parts(p: (vk::Pipeline, vk::PipelineLayout, vk::D
 pub(super) fn store_compute_pipeline(tr: &super::shaders::Translated) -> Result<std::time::Duration, String> {
     let push_mode = push_fits_tr(tr);
     let t = std::time::Instant::now();
-    let pipe = compute_pipeline(&tr.out, push_mode, Some(push_key(tr.key, push_mode)))?;
+    let pipe = compute_pipeline(&tr.out, &tr.spirv(), push_mode, Some(push_key(tr.key, push_mode)))?;
     let d = t.elapsed();
     unsafe {
         let dev = &ctx().device;
@@ -4361,7 +4361,7 @@ static EXTRA_PIPE_FLAGS: AtomicU64 = AtomicU64::new(0);
 /// Creates a compute pipeline (and its layouts) for a translated shader
 /// (`push_mode`: a push descriptor layout if it fits, `push_layout`; with
 /// `cache_key`, through that key's pipeline cache file).
-fn compute_pipeline(out: &rdna::translate::Output, push_mode: bool, cache_key: Option<u64>) -> Result<Pipe, String> {
+fn compute_pipeline(out: &rdna::translate::Output, spirv: &[u32], push_mode: bool, cache_key: Option<u64>) -> Result<Pipe, String> {
     let c = ctx();
     // (A pipeline whose compile crashed this driver: refused before its layouts and module are
     // made, which a refusal inside `pcache::create_with` made and leaked at every use.)
@@ -4376,7 +4376,7 @@ fn compute_pipeline(out: &rdna::translate::Output, push_mode: bool, cache_key: O
             let layouts = [set_layout];
             let ranges = sgpr_pc_ranges(vk::ShaderStageFlags::COMPUTE, out.sgpr_pc.is_some());
             let layout = c.device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts).push_constant_ranges(ranges), None).map_err(|e| format!("pipeline layout: {e}"))?;
-            let code = module_code(&out.spirv);
+            let code = module_code(spirv);
             let tm = std::time::Instant::now();
             let module = c.device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&code), None).map_err(|e| format!("shader module: {e}"))?;
             super::pcache::note_module(tm.elapsed().as_nanos() as u64);
@@ -4415,9 +4415,9 @@ fn compute_pipeline(out: &rdna::translate::Output, push_mode: bool, cache_key: O
                 }
             };
             // (The module as the driver gets it: `module_code`'s declaration included.)
-            let _crumb = super::pcache::Crumb::set(|| format!("compute pipeline c{:016x}", cache_key.unwrap_or(0)), || vec![("cs", module_code(&out.spirv).into_owned())]);
+            let _crumb = super::pcache::Crumb::set(|| format!("compute pipeline c{:016x}", cache_key.unwrap_or(0)), || vec![("cs", module_code(spirv).into_owned())]);
             let pipeline = match cache_key {
-                Some(k) => super::pcache::create_with('c', k, super::pcache::translated_fingerprint(&[&out.spirv]), make),
+                Some(k) => super::pcache::create_with('c', k, super::pcache::translated_fingerprint(&[spirv]), make),
                 None => make(super::pcache::Via { cache: vk::PipelineCache::null(), capture: false, binaries: None, fail_on_compile: false }),
             };
             c.device.destroy_shader_module(module, None);
@@ -4513,7 +4513,7 @@ pub fn pipeline_test(capture: &str) -> i32 {
         };
         let t0 = std::time::Instant::now();
         // Sets of its own pool (no pushed descriptors).
-        let p = match compute_pipeline(out, false, None) {
+        let p = match compute_pipeline(out, &out.spirv, false, None) {
             Ok(p) => p,
             Err(e) => {
                 failed += 1;
@@ -4605,7 +4605,7 @@ pub fn record_bench(capture: &str, shader: Option<u64>) -> i32 {
     let c = ctx();
     let dummy = fixed().dummy;
     let n = out.bindings.len();
-    let (push, set_pipe) = match (compute_pipeline(out, true, None), compute_pipeline(out, false, None)) {
+    let (push, set_pipe) = match (compute_pipeline(out, &out.spirv, true, None), compute_pipeline(out, &out.spirv, false, None)) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => {
             crate::error!("record bench: cs {addr:#x}: {e}");

@@ -272,7 +272,13 @@ impl<T> std::ops::Deref for Local<T> {
 
 #[derive(Clone)]
 pub struct Translated {
+    /// Its `spirv` is empty: the SPIR-V is held compressed (`spirv()`).
     pub out: Output,
+    /// The SPIR-V, zstd level 1 (~3.8 times smaller; unpacked in ~0.1 ms, against the 5-8 ms
+    /// a pipeline's creation takes): read only to create pipelines, and held for every
+    /// translation of the session.
+    packed: Box<[u8]>,
+    words: usize,
     pub plan: Arc<Plan>,
     /// Cache key (program hash ^ specialization hash).
     pub key: u64,
@@ -283,10 +289,31 @@ pub struct Translated {
     pub spec: Spec,
 }
 
-/// The translations held (`TRANSLATIONS`): their count and their SPIR-V's size (the memory census).
+impl Translated {
+    pub fn spirv(&self) -> Vec<u32> {
+        let mut w = vec![0u32; self.words];
+        let bytes = unsafe { std::slice::from_raw_parts_mut(w.as_mut_ptr() as *mut u8, w.len() * 4) };
+        let n = zstd::bulk::decompress_to_buffer(&self.packed, bytes).expect("packed SPIR-V");
+        assert_eq!(n, self.words * 4);
+        w
+    }
+
+    pub fn spirv_words(&self) -> usize {
+        self.words
+    }
+
+    pub fn set_spirv(&mut self, spirv: &[u32]) {
+        let bytes = unsafe { std::slice::from_raw_parts(spirv.as_ptr() as *const u8, spirv.len() * 4) };
+        self.packed = zstd::bulk::compress(bytes, 1).expect("SPIR-V packed").into_boxed_slice();
+        self.words = spirv.len();
+    }
+}
+
+/// The translations held (`TRANSLATIONS`): their count and their SPIR-V's size, unpacked and as
+/// held (the memory census).
 pub fn translations_held() -> String {
-    let (n, words) = TRANSLATIONS.lock().as_ref().map_or((0, 0), |m| (m.len(), m.values().map(|t| t.out.spirv.len()).sum::<usize>()));
-    format!("{n} ({} MiB of SPIR-V)", (words * 4) >> 20)
+    let (n, words, packed) = TRANSLATIONS.lock().as_ref().map_or((0, 0, 0), |m| (m.len(), m.values().map(|t| t.words).sum::<usize>(), m.values().map(|t| t.packed.len()).sum::<usize>()));
+    format!("{n} ({} MiB of SPIR-V, held in {} MiB)", (words * 4) >> 20, packed >> 20)
 }
 
 pub(crate) fn hash_words(w: &[u32]) -> u64 {
@@ -3800,13 +3827,18 @@ fn translate_kept(addr: u64, insts: &[rdna::Inst], plan: &Arc<Plan>, plan_key: u
 }
 
 /// A translation's record: its output, plan and key.
-fn translated(out: Output, plan: &Arc<Plan>, plan_key: u64, spec_hash: u64, key_spec: Spec) -> Translated {
-    Translated {
+fn translated(mut out: Output, plan: &Arc<Plan>, plan_key: u64, spec_hash: u64, key_spec: Spec) -> Translated {
+    let spirv = std::mem::take(&mut out.spirv);
+    let mut t = Translated {
         out,
+        packed: Box::default(),
+        words: 0,
         plan: Arc::clone(plan),
         key: plan_key ^ spec_hash.rotate_left(1),
         spec: key_spec,
-    }
+    };
+    t.set_spirv(&spirv);
+    t
 }
 
 /// `translate_code_for_spec` keeping neither the translation nor its plan,

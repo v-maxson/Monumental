@@ -28,6 +28,7 @@ rspirv = "0.13"
 parking_lot = "0.12"
 ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
 miniz_oxide = "0.8"
+zstd = { version = "0.13", default-features = false }
 serde_json = "1"
 mimalloc = { version = "0.1", default-features = false }
 windows = { version = "0.61", features = [
