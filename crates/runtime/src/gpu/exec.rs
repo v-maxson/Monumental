@@ -1548,8 +1548,10 @@ const TINY_SNAP_BYTES: u64 = 256;
 /// rest of the block, 3,072 records); front end 2's mirror served other bytes for those pages
 /// in about one frame in 1,500 with the player's save in the Nexus, and the quads became huge
 /// flat-coloured triangles and screen halves (FINDINGS.md 2026-11-19). Their vertex buffers
-/// are bound from a snapshot of the bytes each draw reads, taken as it is recorded
-/// (`DS_IMM_SNAP=0`: the mirror, as before).
+/// are bound from a snapshot of the bytes each draw reads, taken as it is recorded, in held
+/// batches too since 2026-12-02 (until then those ~7 a frame read the mirror, and its stale
+/// bytes still made a top half black for one frame in ~40,000) (`DS_IMM_SNAP=0`: the mirror,
+/// as before).
 const IMM_PROGS: [u64; 1] = [0x7536_75b8_fbec_e491];
 
 fn imm_snap_on() -> bool {
@@ -1577,6 +1579,68 @@ fn snap_prog(h: u64) -> bool {
 
 /// `snap_prog`'s programs' vertex buffers: [not bound from a snapshot, bound from one].
 pub(crate) static SNAP_PROG_BINDS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// `snap_prog`'s bindings that missed their snapshot (and read the mirror), by why
+/// (`IMM_MISS_WHY`; the status line's `immediate-mode`, and a line per miss with its flip, the
+/// first 400: the one-frame half-screen flashes of 2026-12-02).
+pub(crate) static IMM_MISSES: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
+const IMM_MISS_WHY: [&str; 10] = [
+	"not a vertex buffer it can size",
+	"no snapshot segment",
+	"a held batch",
+	"a video-memory home",
+	"a deferred CP write",
+	"GPU work writing it",
+	"this executor's pending writes",
+	"no space",
+	"not readable",
+	"other",
+];
+static IMM_MISS_LINES: AtomicU64 = AtomicU64::new(0);
+/// The immediate-mode quads snapshotted in held stretches: [checked when their stretch
+/// committed, whose bytes had changed by then (what the mirror would have served them)].
+static HELD_IMM: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// The first 8 words of guest [base, base + size) (readable: the caller checked; 0 past its end).
+fn imm_words(base: u64, size: u64) -> [u32; 8] {
+	let mut w = [0u32; 8];
+	for (j, v) in w.iter_mut().enumerate().take((size / 4).min(8) as usize) {
+		*v = unsafe { std::ptr::read_unaligned((base + 4 * j as u64) as *const u32) };
+	}
+	w
+}
+
+/// FNV-1a over guest [base, base + size) (readable: the caller checked).
+fn imm_hash(base: u64, size: u64) -> u64 {
+	let b = unsafe { std::slice::from_raw_parts(base as *const u8, size as usize) };
+	b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| {
+		(h ^ x as u64).wrapping_mul(0x100_0000_01b3)
+	})
+}
+
+fn imm_line() -> String {
+	let hit = SNAP_PROG_BINDS[1].load(Ordering::Relaxed);
+	let miss = SNAP_PROG_BINDS[0].load(Ordering::Relaxed);
+	if hit + miss == 0 {
+		return String::new();
+	}
+	let why: Vec<String> = IMM_MISSES
+		.iter()
+		.zip(IMM_MISS_WHY)
+		.filter(|(n, _)| n.load(Ordering::Relaxed) > 0)
+		.map(|(n, w)| format!("{w} {}", n.load(Ordering::Relaxed)))
+		.collect();
+	format!(
+		"    immediate-mode quads' vertex bindings: {hit} from snapshots, {miss} from the mirror ({}); taken in held stretches {}, of them changed before the stretch committed {}\n",
+		if why.is_empty() {
+			"none".to_string()
+		} else {
+			why.join(", ")
+		},
+		HELD_IMM[0].load(Ordering::Relaxed),
+		HELD_IMM[1].load(Ordering::Relaxed)
+	)
+}
 
 thread_local! {
     /// The draw being recorded, when it is non-indexed and of one instance: its first vertex
@@ -16395,6 +16459,9 @@ pub struct Exec {
 	/// Guest ranges it read on the CPU while recording (stage preparations,
 	/// command-processor reads, textures' guest memory), since `held_reset`.
 	held_reads: Vec<(u64, u64)>,
+	/// The immediate-mode quads' vertex ranges it snapshotted while held, with a hash of their
+	/// bytes then: checked again when the stretch commits (`HELD_IMM`).
+	held_imm: Vec<(u64, u64, u64, [u32; 8])>,
 	/// Each held read's kind (`HELD_READ_KINDS`), with `DS_TRACE_PAST_DROPS`.
 	held_kinds: Vec<u8>,
 	/// GPU-performed CP writes recorded while held (diagnostics).
@@ -18479,6 +18546,7 @@ impl Exec {
 				past: false,
 				held_promises: Vec::new(),
 				held_reads: Vec::new(),
+				held_imm: Vec::new(),
 				held_kinds: Vec::new(),
 				cp_written: Vec::new(),
 				past_grow: false,
@@ -25329,7 +25397,7 @@ impl Exec {
 		size: u64,
 		limit: u64,
 	) -> Option<(vk::Buffer, u64, u64)> {
-		self.snapshot_as(base, size, limit, true)
+		self.snapshot_as(base, size, limit, true, false)
 	}
 
 	/// A snapshot of [base, base + size) as memory holds it now, never one
@@ -25340,7 +25408,45 @@ impl Exec {
 		size: u64,
 	) -> Option<(vk::Buffer, u64, u64)> {
 		DATA_SNAPS.fetch_add(1, Ordering::Relaxed);
-		self.snapshot_as(base, size, 65536, false)
+		self.snapshot_as(base, size, 65536, false, false)
+	}
+
+	/// Why `snapshot_as` refused [base, base + size) (`IMM_MISS_WHY`'s index; its checks in its
+	/// order, for diagnosis).
+	fn snap_refusal(&mut self, base: u64, size: u64, limit: u64, cpu_data: bool) -> usize {
+		if size == 0 || size > limit {
+			return 0;
+		}
+		if self.snap_failed {
+			return 1;
+		}
+		if self.held && !cpu_data {
+			return 2;
+		}
+		if super::homes::overlaps(base, size) {
+			return 3;
+		}
+		let r = [(base, size)];
+		if CP_WRITES.latest(&r).is_some() {
+			return 4;
+		}
+		if INFLIGHT.latest(&r).is_some() {
+			return 5;
+		}
+		if self.overlaps_pending(&r) {
+			return 6;
+		}
+		let al = base & !15;
+		let n = (base - al + size).next_multiple_of(4);
+		if self.slots[self.cur].snap.is_some()
+			&& self.snap_used.next_multiple_of(self.ring_align) + n > SNAP_SEG
+		{
+			return 7;
+		}
+		if !super::cp::guest_readable(al, n) {
+			return 8;
+		}
+		9
 	}
 
 	fn snapshot_as(
@@ -25349,13 +25455,19 @@ impl Exec {
 		size: u64,
 		limit: u64,
 		reuse: bool,
+		cpu_data: bool,
 	) -> Option<(vk::Buffer, u64, u64)> {
 		// Held batches copy at their start instead: on the GPU, after the
-		// work they follow.
+		// work they follow (whose writes a copy taken now would miss). Data
+		// only the CPU writes (`cpu_data`: the immediate-mode quads' vertices,
+		// `snap_prog`) is taken in held batches too: as they read the mirror,
+		// the stretch's commit uploaded pages found written since from guest
+		// memory as it was then, after the title had begun writing its next
+		// quads there (one-frame half-screen flashes, FINDINGS.md 2026-12-02).
 		if size == 0
 			|| size > limit
 			|| self.snap_failed
-			|| self.held
+			|| (self.held && !cpu_data)
 			|| super::homes::overlaps(base, size)
 		{
 			return None;
@@ -25790,6 +25902,7 @@ impl Exec {
 		self.held = true;
 		self.past = true;
 		self.held_reset();
+		self.held_imm.clear();
 		// (Its work so far was submitted: a request now is for a label it
 		// holds, `held_label_requested`.)
 		self.submit_request.store(false, Ordering::SeqCst);
@@ -26080,6 +26193,35 @@ impl Exec {
 	/// `past_commit` up to the submission of its closed batches (`Cp::held_commit` submits
 	/// them between the held runs' chunks).
 	pub fn past_commit_begin(&mut self) {
+		// The quads it took snapshots of: how many had other bytes by now (what a binding
+		// from the mirror would have read after this commit's uploads).
+		for (base, size, h, then) in std::mem::take(&mut self.held_imm) {
+			HELD_IMM[0].fetch_add(1, Ordering::Relaxed);
+			if super::cp::guest_readable(base, size) && imm_hash(base, size) != h {
+				let n = HELD_IMM[1].fetch_add(1, Ordering::Relaxed);
+				if n < 40 {
+					let now = imm_words(base, size);
+					let f = |w: &[u32; 8]| {
+						w.iter().map(|&x| {
+							format!("{:.3}", f32::from_bits(x))
+						})
+						.collect::<Vec<_>>()
+						.join(",")
+					};
+					crate::info!(
+						"gpu[{}]: immediate-mode quads: the bytes of a held draw's vertices {base:#x}+{size:#x} changed before its stretch committed (flip {}): as recorded [{}] ({:08x?}), now [{}] ({:08x?})",
+						self.name,
+						crate::hle::libs::videoout::QUEUED_FLIP
+							.load(Ordering::Relaxed)
+							+ 1,
+						f(&then),
+						then,
+						f(&now),
+						now
+					);
+				}
+			}
+		}
 		// Its forwarded copies become everyone's before its batches are
 		// submitted (`forward::submitted` dates them).
 		super::forward::hold_commit();
@@ -26115,6 +26257,7 @@ impl Exec {
 	/// closed batches and its open one (begun past the run: the batch
 	/// before it was submitted) never go to the GPU.
 	pub fn past_drop(&mut self) {
+		self.held_imm.clear();
 		super::forward::hold_drop();
 		super::forward::drop_entries(&std::mem::take(&mut self.forward_ids));
 		self.discard_closed();
@@ -27016,11 +27159,53 @@ impl Exec {
 							))
 							|| imm.is_some()
 						{
-							self.snapshot_as(base, size, 4096, false)
+							self.snapshot_as(
+								base,
+								size,
+								4096,
+								false,
+								imm.is_some(),
+							)
 						} else {
 							None
 						};
 						if listed {
+							// (Held: its bytes as taken, checked again
+							// when the stretch commits.)
+							if tiny.is_some()
+								&& self.held
+								&& imm.is_some()
+								&& super::cp::guest_readable(
+									base, size,
+								) {
+								self.held_imm.push((
+									base,
+									size,
+									imm_hash(base, size),
+									imm_words(base, size),
+								));
+							}
+							if tiny.is_none() {
+								let why = if imm.is_none() {
+									0
+								} else {
+									self.snap_refusal(
+										base, size, 4096,
+										true,
+									)
+								};
+								IMM_MISSES[why].fetch_add(
+									1,
+									Ordering::Relaxed,
+								);
+								if IMM_MISS_LINES.fetch_add(
+									1,
+									Ordering::Relaxed,
+								) < 400
+								{
+									crate::info!("gpu[{}]: immediate-mode quads: {base:#x}+{size:#x} from the mirror at flip {} ({}; held {}, deferred {})", self.name, crate::hle::libs::videoout::QUEUED_FLIP.load(Ordering::Relaxed) + 1, IMM_MISS_WHY[why], self.held, self.deferred);
+								}
+							}
 							let k = SNAP_PROG_BINDS
 								[tiny.is_some() as usize]
 								.fetch_add(1, Ordering::Relaxed);
@@ -27186,7 +27371,7 @@ impl Exec {
 						};
 						if tiny_ok && tiny.is_none() && home.is_none() {
 							tiny = self.snapshot_as(
-								base, size, 4096, false,
+								base, size, 4096, false, false,
 							);
 						}
 						if imm_state_on()
@@ -31746,6 +31931,7 @@ pub fn status() -> String {
         + &in_place_line()
         + &journal_line()
         + &sync_why_status()
+        + &imm_line()
         + &match HW_BOUNDS_NARROWED.load(Ordering::Relaxed) {
             0 => String::new(),
             n => format!("    unchecked scalar loads' bindings narrowed to end where their checks did: {n} (bases off a dword boundary; `tune hw_bounds`)\n"),
