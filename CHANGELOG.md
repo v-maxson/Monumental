@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- From Regaliant 0.1.10, by its author:
+  - Less memory: stored shaders are taken from the graphics driver's own cache first, and the
+    number of shaders kept ready follows what each really costs the driver. On the developer's
+    PC the game's committed memory peaked 1 to 5 GB lower over the benchmark, with fewer
+    stutters and better 0.1% lows.
+  - When Windows runs low on memory, shaders unused for a minute are let go before anything
+    fails.
+  - The log shows where the game's memory goes, for bug reports about running out of it.
+
 ## 0.2.0
 
 - From Regaliant 0.1.10, by its author:
