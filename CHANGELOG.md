@@ -1,7 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- Fixed blown-out colour patches: blocks of solid red or other colours, rainbow lines along the
+  horizon and bright streaks on edges, which bloom spread over much of the screen, most often
+  after a fresh shader preparation (the opening cutscene and the tutorial among the places). A
+  reflection probe made where a streamed texture had been before could take that texture's
+  leftover data as its smallest mip levels, which the lighting read as huge values. A texture
+  now takes data the GPU wrote only while that memory still belongs to it.
+- Effects whose shaders read an empty descriptor slot are drawn, reading zeros as the PS5 does,
+  instead of being left out.
+- Preparing the shaders again counts the ones already prepared: the progress no longer starts
+  over as if they were gone.
+- The benchmark's report says whether every frame was complete, and its exit code tells too.
+- The install guide and the launcher suggest a folder you own, nested folders included, and
+  explain which folders to avoid (Program Files, ProgramData, Windows, and the Desktop or
+  Documents, which OneDrive may sync and controlled folder access can block).
 - Everything Monumental keeps (settings, saves, logs, shaders, benchmarks) is in the `user`
   folder beside the programs; nothing goes to `%APPDATA%` any more.
 - Shaders prepare about 40% faster: the bookkeeping that tracks which memory the GPU wrote is

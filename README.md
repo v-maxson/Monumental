@@ -34,14 +34,38 @@ Monumental is a modified version of [Regaliant](https://github.com/SulphurS16/Re
 - Xbox and PlayStation controllers with their own button prompts. A DualSense works directly over USB or Bluetooth, without Steam Input.
 - 5.1 and 7.1 sound, and headphone output of the game's 3D sound, also through Windows Sonic or Dolby Atmos for Headphones.
 - Trophies as achievements with a pop-up and a list.
-- A launcher that checks your game files, sets the display before the game starts, prepares the shaders ahead (the game plays itself in the background, hidden and silent, once: about an hour on a fast PC, longer on others), backs up, restores and imports saves, offers a safe mode, and updates Monumental when you choose.
+- A launcher that checks your game files, sets the display before the game starts, prepares the shaders ahead (a few minutes, once), backs up, restores and imports saves, offers a safe mode, and updates Monumental when you choose.
 - The game can also be one .zar archive, about two thirds of the folder's size and read in place. The launcher makes one from your game folder ([what you trade](docs/install.md#save-disk-space-with-a-zar-archive)).
 
 ## Performance
 
-The game runs at 60 fps or close to it in many places, and lower in the busiest ones: about 40 to 55 fps there on the main test PC (Ryzen 9 5900X, RTX 4090). The processor's single-core speed matters most.
+The game runs at 60 fps in quieter places and about 45 to 55 fps in the busiest ones. The processor's single-core speed matters most.
 
-Shader preparation happens once. The first time you press Play, the game plays itself in the background, hidden and silent, to prepare its shaders: about an hour on a fast PC, longer on others. After that the game starts right away. After a graphics driver or port update, the launcher only compiles them again, without the self-play.
+**Your results may vary.** The numbers below come from one PC, the developer's:
+
+| Part | |
+|---|---|
+| Processor | AMD Ryzen 7 9700X (8 cores, 16 threads) |
+| Graphics | NVIDIA GeForce RTX 5070 (driver 617.42) |
+| Memory | 32 GB DDR5-4800 |
+| Storage | WD Blue SN5000 2 TB NVMe SSD |
+| Windows | Windows 11 Home (build 26300) |
+
+They are from Monumental 0.2.0's built-in benchmark (`monumental.exe --prepare-play bench`), which walks a fixed route through each world's first level and holds three views in each. Settings were the defaults: borderless, 3840x2160 output rendered at 2560x1440, no upscaler, 60 fps limit.
+
+| Level | Average fps | 1% low | First load |
+|---|---|---|---|
+| Boletaria 1-1 | 46 | 26 | 57 s |
+| The Nexus | 57 | 29 | 21 s |
+| Stonefang 2-1 | 54 | 23 | 44 s |
+| Tower of Latria 3-1 | 45 | 27 | 51 s |
+| Shrine of Storms 4-1 | 48 | 23 | 41 s |
+| Valley of Defilement 5-1 | 45 | 27 | 47 s |
+| **Whole route** | **48** | **28** | |
+
+A frame that misses the 60 Hz screen's 16.7 ms shows for 33 ms, so the 1% lows sit near 30 fps. A level's first load includes compiling the shaders it needs; later loads are faster. Over the route the game used up to 19 GB of memory and 9.7 GB of video memory.
+
+Shader preparation happens once. The first time you press Play, the launcher compiles the shaders played sessions used, from a list that comes with Monumental: about 5.5 minutes on the PC above. After a graphics driver or port update, it compiles them again. Shaders the list does not have are compiled while you play.
 
 ## Known issues
 

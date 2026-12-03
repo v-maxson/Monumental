@@ -181,8 +181,10 @@ playing are the same. Slower drives and processors were not measured.
 Settings, saves and logs
 ------------------------
 - Everything (settings, key bindings, saves, logs, prepared shaders, the game's own temporary
-  files) is in the "user" folder beside monumental.exe. Keep Monumental in a folder of its own
-  that Windows lets you write to, such as C:\Demon's Souls, not in Program Files.
+  files) is in the "user" folder beside monumental.exe. Keep Monumental in a folder Windows lets
+  you write to, such as C:\Monumental or D:\Games\Monumental (nested folders are fine). We
+  suggest avoiding Program Files, ProgramData, the Windows folder, and your Desktop or
+  Documents, which OneDrive may sync and Windows Security's controlled folder access can block.
 - Logs leave out your user name, your computer's name and your profile folder.
 
 
