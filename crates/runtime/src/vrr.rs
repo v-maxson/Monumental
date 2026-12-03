@@ -51,20 +51,20 @@ type GetVrr = unsafe extern "C" fn(u32, *mut VrrInfo) -> i32;
 #[repr(C)]
 #[derive(Default)]
 struct VrrInfo {
-	version: u32,
-	flags: u32,
-	reserved: [u32; 4],
+    version: u32,
+    flags: u32,
+    reserved: [u32; 4],
 }
 
 struct Nv {
-	get_id: GetId,
-	get_vrr: GetVrr,
+    get_id: GetId,
+    get_vrr: GetVrr,
 }
 
 /// The driver's interface, where nvapi64.dll is installed and has the calls (made once).
 fn nv() -> Option<&'static Nv> {
-	static NV: OnceLock<Option<Nv>> = OnceLock::new();
-	NV.get_or_init(|| {
+    static NV: OnceLock<Option<Nv>> = OnceLock::new();
+    NV.get_or_init(|| {
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
         let name: Vec<u16> = "nvapi64.dll".encode_utf16().chain(std::iter::once(0)).collect();
         unsafe {
@@ -94,41 +94,37 @@ fn nv() -> Option<&'static Nv> {
 
 /// The driver's flags for `device` (a GDI device name), None where it has no answer.
 fn ask(device: &str) -> Option<u32> {
-	let nv = nv()?;
-	let id = {
-		let mut ids = IDS.lock();
-		match ids.iter().find(|e| e.0 == device) {
-			Some(e) => e.1,
-			None => {
-				let name: Vec<u8> =
-					device.bytes().chain(std::iter::once(0)).collect();
-				let mut id = 0u32;
-				if unsafe { (nv.get_id)(name.as_ptr(), &mut id) } != 0 {
-					return None;
-				}
-				ids.push((device.to_string(), id));
-				id
-			}
-		}
-	};
-	let mut info = VrrInfo {
-		version: std::mem::size_of::<VrrInfo>() as u32 | (1 << 16),
-		..Default::default()
-	};
-	if unsafe { (nv.get_vrr)(id, &mut info) } != 0 {
-		// (The id may be stale after a display change: asked for again next time.)
-		IDS.lock().retain(|e| e.0 != device);
-		return None;
-	}
-	Some(info.flags & 0x1F)
+    let nv = nv()?;
+    let id = {
+        let mut ids = IDS.lock();
+        match ids.iter().find(|e| e.0 == device) {
+            Some(e) => e.1,
+            None => {
+                let name: Vec<u8> = device.bytes().chain(std::iter::once(0)).collect();
+                let mut id = 0u32;
+                if unsafe { (nv.get_id)(name.as_ptr(), &mut id) } != 0 {
+                    return None;
+                }
+                ids.push((device.to_string(), id));
+                id
+            }
+        }
+    };
+    let mut info = VrrInfo { version: std::mem::size_of::<VrrInfo>() as u32 | (1 << 16), ..Default::default() };
+    if unsafe { (nv.get_vrr)(id, &mut info) } != 0 {
+        // (The id may be stale after a display change: asked for again next time.)
+        IDS.lock().retain(|e| e.0 != device);
+        return None;
+    }
+    Some(info.flags & 0x1F)
 }
 
 /// Starts the watch (once; it idles while there is no window: runs without one have no display).
 pub fn start() {
-	if STARTED.swap(true, Relaxed) {
-		return;
-	}
-	std::thread::Builder::new()
+    if STARTED.swap(true, Relaxed) {
+        return;
+    }
+    std::thread::Builder::new()
         .name("vrr-watch".into())
         .spawn(|| {
             crate::log::set_thread_name("vrr-watch");
@@ -184,57 +180,36 @@ pub fn start() {
 /// Whether the window's display refreshes at a variable rate now (the display's own
 /// behaviour, `displayclock::vrr_seen`).
 pub fn active() -> bool {
-	match crate::gpu::tune::vrr() {
-		0 => false,
-		1 => true,
-		_ => crate::displayclock::vrr_seen(),
-	}
+    match crate::gpu::tune::vrr() {
+        0 => false,
+        1 => true,
+        _ => crate::displayclock::vrr_seen(),
+    }
 }
 
 /// Whether variable refresh could become active on `device` in exclusive fullscreen (the
 /// driver's answer, asked now; None where there is none): the screen then keeps its own
 /// refresh rate there (`display::wanted_mode`).
 pub fn possible_on(device: &str) -> Option<bool> {
-	let r = match crate::gpu::tune::vrr() {
-		0 => Some(false),
-		1 => Some(true),
-		_ if NOT_TAKEN.load(Relaxed) => Some(false),
-		_ => ask(device).map(|f| f & 2 != 0),
-	};
-	ASSUMED.store(r == Some(true), Relaxed);
-	r
+    let r = match crate::gpu::tune::vrr() {
+        0 => Some(false),
+        1 => Some(true),
+        _ if NOT_TAKEN.load(Relaxed) => Some(false),
+        _ => ask(device).map(|f| f & 2 != 0),
+    };
+    ASSUMED.store(r == Some(true), Relaxed);
+    r
 }
 
 /// Status line.
 pub fn status_line() -> String {
-	let d = DRIVER.load(Relaxed);
-	let driver = if d & KNOWN != 0 {
-		format!(
-			"the driver says active {}, possible {}, requested {}",
-			d & 1,
-			d >> 1 & 1,
-			d >> 2 & 1
-		)
-	} else {
-		"no driver answer".into()
-	};
-	format!(
-		"    variable refresh (`tune vrr` {}): {}; the display clock {}; {driver}{}\n",
-		crate::gpu::tune::vrr(),
-		if active() {
-			"taken as active"
-		} else {
-			"taken as off"
-		},
-		if crate::displayclock::vrr_seen() {
-			"sees refreshes follow the presents"
-		} else {
-			"sees the mode's steady refreshes"
-		},
-		if NOT_TAKEN.load(Relaxed) {
-			" (exclusive fullscreen kept the screen's rate for it and it did not take)"
-		} else {
-			""
-		}
-	)
+    let d = DRIVER.load(Relaxed);
+    let driver = if d & KNOWN != 0 { format!("the driver says active {}, possible {}, requested {}", d & 1, d >> 1 & 1, d >> 2 & 1) } else { "no driver answer".into() };
+    format!(
+        "    variable refresh (`tune vrr` {}): {}; the display clock {}; {driver}{}\n",
+        crate::gpu::tune::vrr(),
+        if active() { "taken as active" } else { "taken as off" },
+        if crate::displayclock::vrr_seen() { "sees refreshes follow the presents" } else { "sees the mode's steady refreshes" },
+        if NOT_TAKEN.load(Relaxed) { " (exclusive fullscreen kept the screen's rate for it and it did not take)" } else { "" }
+    )
 }

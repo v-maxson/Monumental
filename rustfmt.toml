@@ -1,9 +1,0 @@
-hard_tabs = true
-tab_spaces = 8
-max_width = 100
-# The repository stores LF; core.autocrlf=true would otherwise turn formatted files into CRLF.
-newline_style = "Unix"
-
-# Unstable: nightly rustfmt only (scripts/fmt.ps1 pins it; stable warns and skips these).
-wrap_comments = true
-comment_width = 100

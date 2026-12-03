@@ -9,23 +9,22 @@ static SOURCE: OnceLock<Source> = OnceLock::new();
 
 /// The game's files from now on (the first call's).
 pub fn set(s: Source) {
-	let _ = SOURCE.set(s);
+    let _ = SOURCE.set(s);
 }
 
 /// The game's files (an empty folder until `set`).
 pub fn source() -> &'static Source {
-	static NONE: OnceLock<Source> = OnceLock::new();
-	SOURCE.get()
-		.unwrap_or_else(|| NONE.get_or_init(|| Source::Dir(Default::default())))
+    static NONE: OnceLock<Source> = OnceLock::new();
+    SOURCE.get().unwrap_or_else(|| NONE.get_or_init(|| Source::Dir(Default::default())))
 }
 
 /// `rel` under `dir` (`/` between; `dir` "" for the root).
 pub fn join(dir: &str, rel: &str) -> String {
-	if dir.is_empty() {
-		rel.to_string()
-	} else if rel.is_empty() {
-		dir.to_string()
-	} else {
-		format!("{dir}/{rel}")
-	}
+    if dir.is_empty() {
+        rel.to_string()
+    } else if rel.is_empty() {
+        dir.to_string()
+    } else {
+        format!("{dir}/{rel}")
+    }
 }

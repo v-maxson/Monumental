@@ -9,11 +9,11 @@ sysv! {
     /// leaving it unchanged reports heap tracing as disabled (no tracing tool
     /// is attached, which is the console's normal state).
     fn sceLibcHeapGetTraceInfo(info: *mut u8) -> i32 {
-	crate::hle::stub_log("sceLibcHeapGetTraceInfo (heap tracing disabled)", 0);
-	0
+        crate::hle::stub_log("sceLibcHeapGetTraceInfo (heap tracing disabled)", 0);
+        0
     }
 }
 
 pub fn register(r: &mut Registry) {
-	reg!(r, "libSceLibcInternalExt", [sceLibcHeapGetTraceInfo]);
+    reg!(r, "libSceLibcInternalExt", [sceLibcHeapGetTraceInfo]);
 }

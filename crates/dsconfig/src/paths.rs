@@ -21,40 +21,40 @@ pub const LAUNCHER_EXE: &str = "monumental-launcher.exe";
 /// The runtime in the folder `dir` (the launcher's): `GAME_EXE`, or in a development build's
 /// output folder `GAME_EXE_DEV`.
 pub fn game_exe_in(dir: &Path) -> PathBuf {
-	let shipped = dir.join(GAME_EXE);
-	if !shipped.exists() && dir.join(GAME_EXE_DEV).exists() {
-		return dir.join(GAME_EXE_DEV);
-	}
-	shipped
+    let shipped = dir.join(GAME_EXE);
+    if !shipped.exists() && dir.join(GAME_EXE_DEV).exists() {
+        return dir.join(GAME_EXE_DEV);
+    }
+    shipped
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
-	Dev,
-	Portable,
+    Dev,
+    Portable,
 }
 
 /// Why the programs' folder cannot hold Monumental's files (`Paths::folder_problem`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FolderProblem {
-	/// Under a folder Windows protects (Program Files, Windows, ProgramData), though this
-	/// process could write there (run as administrator): other starts may not.
-	Protected,
-	/// No file can be written there.
-	NotWritable,
+    /// Under a folder Windows protects (Program Files, Windows, ProgramData), though this
+    /// process could write there (run as administrator): other starts may not.
+    Protected,
+    /// No file can be written there.
+    NotWritable,
 }
 
 #[derive(Clone, Debug)]
 pub struct Paths {
-	pub layout: Layout,
-	/// The executable's folder.
-	pub exe_dir: PathBuf,
-	/// Settings, key bindings, saves and their backups.
-	pub user: PathBuf,
-	/// Logs, prepared shaders, the game's runtime folders.
-	pub cache: PathBuf,
-	/// The development checkout (`Layout::Dev` only).
-	pub root: Option<PathBuf>,
+    pub layout: Layout,
+    /// The executable's folder.
+    pub exe_dir: PathBuf,
+    /// Settings, key bindings, saves and their backups.
+    pub user: PathBuf,
+    /// Logs, prepared shaders, the game's runtime folders.
+    pub cache: PathBuf,
+    /// The development checkout (`Layout::Dev` only).
+    pub root: Option<PathBuf>,
 }
 
 /// The checkout whose build holds `dir`: a folder holding `local-data\`, `Cargo.toml` and
@@ -64,352 +64,277 @@ pub struct Paths {
 /// 2026-11-15 a rule of `target\` alone ran the scripts' copy as an install, in the user's
 /// folders.)
 fn dev_root(dir: &Path) -> Option<PathBuf> {
-	let mut p = Some(dir);
-	while let Some(d) = p {
-		if d.join("local-data").is_dir()
-			&& d.join("Cargo.toml").is_file()
-			&& d.join("crates").is_dir()
-		{
-			return (dir.starts_with(d.join("target"))
-				|| dir.starts_with(d.join("local-data")))
-			.then(|| d.to_path_buf());
-		}
-		p = d.parent();
-	}
-	None
+    let mut p = Some(dir);
+    while let Some(d) = p {
+        if d.join("local-data").is_dir() && d.join("Cargo.toml").is_file() && d.join("crates").is_dir() {
+            return (dir.starts_with(d.join("target")) || dir.starts_with(d.join("local-data"))).then(|| d.to_path_buf());
+        }
+        p = d.parent();
+    }
+    None
 }
 
 impl Paths {
-	pub fn for_exe(exe: &Path) -> Paths {
-		let exe_dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
-		let portable = |dir: PathBuf| Paths {
-			layout: Layout::Portable,
-			exe_dir: exe_dir.clone(),
-			user: dir.clone(),
-			cache: dir,
-			root: None,
-		};
-		if let Some(home) = std::env::var_os("DSPORT_HOME").filter(|h| !h.is_empty()) {
-			return portable(PathBuf::from(home));
-		}
-		if let Some(root) = dev_root(&exe_dir) {
-			let data = root.join("local-data");
-			return Paths {
-				layout: Layout::Dev,
-				exe_dir,
-				user: data.clone(),
-				cache: data,
-				root: Some(root),
-			};
-		}
-		portable(exe_dir.join("user"))
-	}
+    pub fn for_exe(exe: &Path) -> Paths {
+        let exe_dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+        let portable = |dir: PathBuf| Paths { layout: Layout::Portable, exe_dir: exe_dir.clone(), user: dir.clone(), cache: dir, root: None };
+        if let Some(home) = std::env::var_os("DSPORT_HOME").filter(|h| !h.is_empty()) {
+            return portable(PathBuf::from(home));
+        }
+        if let Some(root) = dev_root(&exe_dir) {
+            let data = root.join("local-data");
+            return Paths { layout: Layout::Dev, exe_dir, user: data.clone(), cache: data, root: Some(root) };
+        }
+        portable(exe_dir.join("user"))
+    }
 
-	/// Whether the files can live beside the programs: their folder is not under one Windows
-	/// protects, and a file can be written in `user`. None: fine (and always in a checkout).
-	pub fn folder_problem(&self) -> Option<FolderProblem> {
-		if self.layout == Layout::Dev {
-			return None;
-		}
-		let probe = self.user.join(".write-test");
-		let writable = std::fs::create_dir_all(&self.user).is_ok()
-			&& std::fs::write(&probe, b"").is_ok();
-		let _ = std::fs::remove_file(&probe);
-		if !writable {
-			return Some(FolderProblem::NotWritable);
-		}
-		let protected = [
-			"ProgramFiles",
-			"ProgramFiles(x86)",
-			"ProgramW6432",
-			"SystemRoot",
-			"ProgramData",
-		]
-		.iter()
-		.filter_map(std::env::var_os)
-		.any(|root| starts_with_ignore_case(&self.exe_dir, Path::new(&root)));
-		protected.then_some(FolderProblem::Protected)
-	}
+    /// Whether the files can live beside the programs: their folder is not under one Windows
+    /// protects, and a file can be written in `user`. None: fine (and always in a checkout).
+    pub fn folder_problem(&self) -> Option<FolderProblem> {
+        if self.layout == Layout::Dev {
+            return None;
+        }
+        let probe = self.user.join(".write-test");
+        let writable = std::fs::create_dir_all(&self.user).is_ok() && std::fs::write(&probe, b"").is_ok();
+        let _ = std::fs::remove_file(&probe);
+        if !writable {
+            return Some(FolderProblem::NotWritable);
+        }
+        let protected = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot", "ProgramData"].iter().filter_map(std::env::var_os).any(|root| starts_with_ignore_case(&self.exe_dir, Path::new(&root)));
+        protected.then_some(FolderProblem::Protected)
+    }
 
-	pub fn current() -> Paths {
-		Paths::for_exe(&std::env::current_exe().unwrap_or_default())
-	}
+    pub fn current() -> Paths {
+        Paths::for_exe(&std::env::current_exe().unwrap_or_default())
+    }
 
-	/// A player's diagnostic switches (`DS_NAME=value` lines the game sets in its environment
-	/// at its start; not read in a checkout, whose runs set their own).
-	pub fn diagnostics_file(&self) -> Option<PathBuf> {
-		(self.layout != Layout::Dev).then(|| self.user.join("diagnostics.txt"))
-	}
+    /// A player's diagnostic switches (`DS_NAME=value` lines the game sets in its environment at
+    /// its start; not read in a checkout, whose runs set their own).
+    pub fn diagnostics_file(&self) -> Option<PathBuf> {
+        (self.layout != Layout::Dev).then(|| self.user.join("diagnostics.txt"))
+    }
 
-	/// The PC settings (the game's PC tab), `audio-device.txt` beside it.
-	pub fn settings_file(&self) -> PathBuf {
-		self.user.join("pcsettings.txt")
-	}
+    /// The PC settings (the game's PC tab), `audio-device.txt` beside it.
+    pub fn settings_file(&self) -> PathBuf {
+        self.user.join("pcsettings.txt")
+    }
 
-	/// Window mode's monitor, resolution and refresh rate.
-	pub fn display_file(&self) -> PathBuf {
-		self.user.join("display.txt")
-	}
+    /// Window mode's monitor, resolution and refresh rate.
+    pub fn display_file(&self) -> PathBuf {
+        self.user.join("display.txt")
+    }
 
-	/// The keyboard and mouse layout.
-	pub fn controls_file(&self) -> PathBuf {
-		self.user.join("controls.txt")
-	}
+    /// The keyboard and mouse layout.
+    pub fn controls_file(&self) -> PathBuf {
+        self.user.join("controls.txt")
+    }
 
-	pub fn achievements_file(&self) -> PathBuf {
-		self.user.join("achievements.txt")
-	}
+    pub fn achievements_file(&self) -> PathBuf {
+        self.user.join("achievements.txt")
+    }
 
-	/// The game folder the player chose (one line).
-	pub fn game_file(&self) -> PathBuf {
-		self.user.join("game.txt")
-	}
+    /// The game folder the player chose (one line).
+    pub fn game_file(&self) -> PathBuf {
+        self.user.join("game.txt")
+    }
 
-	/// The launcher's options for the next start (`key = value` lines).
-	pub fn launch_file(&self) -> PathBuf {
-		self.user.join("launch.txt")
-	}
+    /// The launcher's options for the next start (`key = value` lines).
+    pub fn launch_file(&self) -> PathBuf {
+        self.user.join("launch.txt")
+    }
 
-	/// The saves when the PC tab's Save Folder is the port's own.
-	pub fn saves(&self) -> PathBuf {
-		self.user.join("saves")
-	}
+    /// The saves when the PC tab's Save Folder is the port's own.
+    pub fn saves(&self) -> PathBuf {
+        self.user.join("saves")
+    }
 
-	/// Copies of earlier saves, newest last by name.
-	pub fn save_backups(&self) -> PathBuf {
-		self.user.join("save-backups")
-	}
+    /// Copies of earlier saves, newest last by name.
+    pub fn save_backups(&self) -> PathBuf {
+        self.user.join("save-backups")
+    }
 
-	/// One folder per run (log, crash report, screenshots).
-	pub fn logs(&self) -> PathBuf {
-		match self.layout {
-			Layout::Dev => self.cache.join("runs"),
-			_ => self.cache.join("logs"),
-		}
-	}
+    /// One folder per run (log, crash report, screenshots).
+    pub fn logs(&self) -> PathBuf {
+        match self.layout {
+            Layout::Dev => self.cache.join("runs"),
+            _ => self.cache.join("logs"),
+        }
+    }
 
-	/// The run folders of the launcher's quick checks (the pipeline store's probe at its start,
-	/// the translation check): a `checks` folder in the logs, so that the newest folder there
-	/// is the newest session's (a player who reopened the launcher to fetch the logs
-	/// sent the probe's half-second log instead, 2026-11-24). In a checkout: the runs,
-	/// as before.
-	pub fn check_logs(&self) -> PathBuf {
-		match self.layout {
-			Layout::Dev => self.logs(),
-			_ => self.logs().join("checks"),
-		}
-	}
+    /// The run folders of the launcher's quick checks (the pipeline store's probe at its start,
+    /// the translation check): a `checks` folder in the logs, so that the newest folder there is
+    /// the newest session's (a player who reopened the launcher to fetch the logs sent the
+    /// probe's half-second log instead, 2026-11-24). In a checkout: the runs, as before.
+    pub fn check_logs(&self) -> PathBuf {
+        match self.layout {
+            Layout::Dev => self.logs(),
+            _ => self.logs().join("checks"),
+        }
+    }
 
-	/// How many run folders are kept (a development run's KEEP mark keeps one apart).
-	pub fn logs_kept(&self) -> usize {
-		match self.layout {
-			Layout::Dev => 100,
-			// (One shader preparation alone makes 8-10 sessions' folders, retries more:
-			// with 10 a player's report lost its first steps,
-			// the review of 2026-11-20.)
-			_ => 40,
-		}
-	}
+    /// How many run folders are kept (a development run's KEEP mark keeps one apart).
+    pub fn logs_kept(&self) -> usize {
+        match self.layout {
+            Layout::Dev => 100,
+            // (One shader preparation alone makes 8-10 sessions' folders, retries more: with 10
+            // a player's report lost its first steps, the review of 2026-11-20.)
+            _ => 40,
+        }
+    }
 
-	/// The game's own writable folders (temp0, data, download0, devlog).
-	pub fn runtime(&self) -> PathBuf {
-		self.cache.join("runtime")
-	}
+    /// The game's own writable folders (temp0, data, download0, devlog).
+    pub fn runtime(&self) -> PathBuf {
+        self.cache.join("runtime")
+    }
 
-	/// Compiled pipelines, translated shaders and learned shader specs.
-	pub fn shaders(&self) -> PathBuf {
-		match self.layout {
-			Layout::Dev => self.cache.clone(),
-			_ => self.cache.join("shaders"),
-		}
-	}
+    /// Compiled pipelines, translated shaders and learned shader specs.
+    pub fn shaders(&self) -> PathBuf {
+        match self.layout {
+            Layout::Dev => self.cache.clone(),
+            _ => self.cache.join("shaders"),
+        }
+    }
 
-	/// The upscalers' libraries (DLSS needs the player's own `nvngx_dlss.dll` there).
-	pub fn upscalers(&self) -> PathBuf {
-		match &self.root {
-			Some(r) => r.join("local-data").join("upscalers"),
-			None => self.exe_dir.join("upscalers"),
-		}
-	}
+    /// The upscalers' libraries (DLSS needs the player's own `nvngx_dlss.dll` there).
+    pub fn upscalers(&self) -> PathBuf {
+        match &self.root {
+            Some(r) => r.join("local-data").join("upscalers"),
+            None => self.exe_dir.join("upscalers"),
+        }
+    }
 
-	/// Marks a running game: one left behind means the last session did not end normally.
-	pub fn running_marker(&self) -> PathBuf {
-		self.cache.join("running.txt")
-	}
+    /// Marks a running game: one left behind means the last session did not end normally.
+    pub fn running_marker(&self) -> PathBuf {
+        self.cache.join("running.txt")
+    }
 
-	/// The game folder: the chosen one (`game.txt`), else the checkout's own copy.
-	pub fn chosen_game(&self) -> Option<PathBuf> {
-		if let Ok(t) = std::fs::read_to_string(self.game_file()) {
-			let t = t.trim().trim_matches('"');
-			if !t.is_empty() {
-				return Some(PathBuf::from(t));
-			}
-		}
-		self.root.as_ref().map(|r| {
-			r.join("Game")
-				.join("Demon-Souls-Remake-PPSA01341-1.07")
-				.join(crate::game::APP_DIR)
-		})
-	}
+    /// The game folder: the chosen one (`game.txt`), else the checkout's own copy.
+    pub fn chosen_game(&self) -> Option<PathBuf> {
+        if let Ok(t) = std::fs::read_to_string(self.game_file()) {
+            let t = t.trim().trim_matches('"');
+            if !t.is_empty() {
+                return Some(PathBuf::from(t));
+            }
+        }
+        self.root.as_ref().map(|r| r.join("Game").join("Demon-Souls-Remake-PPSA01341-1.07").join(crate::game::APP_DIR))
+    }
 
-	/// Keeps `dir` as the game folder (`game.txt`).
-	pub fn set_game(&self, dir: &Path) -> std::io::Result<()> {
-		std::fs::create_dir_all(&self.user)?;
-		std::fs::write(self.game_file(), format!("{}\n", dir.display()))
-	}
+    /// Keeps `dir` as the game folder (`game.txt`).
+    pub fn set_game(&self, dir: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.user)?;
+        std::fs::write(self.game_file(), format!("{}\n", dir.display()))
+    }
 }
 
 /// Whether `p` lies under `root`, comparing components without case (Windows paths).
 fn starts_with_ignore_case(p: &Path, root: &Path) -> bool {
-	let mut p = p.components();
-	root.components().all(|r| {
-		p.next().is_some_and(|c| {
-			c.as_os_str()
-				.to_string_lossy()
-				.eq_ignore_ascii_case(&r.as_os_str().to_string_lossy())
-		})
-	})
+    let mut p = p.components();
+    root.components().all(|r| p.next().is_some_and(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case(&r.as_os_str().to_string_lossy())))
 }
 
 /// Reads `key = value` lines (`#` comments, blank lines skipped).
 pub fn read_kv(path: &Path) -> Vec<(String, String)> {
-	let Ok(t) = std::fs::read_to_string(path) else {
-		return Vec::new();
-	};
-	t.lines()
-		.filter(|l| !l.trim_start().starts_with('#'))
-		.filter_map(|l| l.split_once('='))
-		.map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
-		.filter(|(k, _)| !k.is_empty())
-		.collect()
+    let Ok(t) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    t.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).filter(|(k, _)| !k.is_empty()).collect()
 }
 
 /// The launcher's options for the next start.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launch {
-	/// Safe mode for the next start only: a window, the default PC settings, no upscaler.
-	pub safe_mode: bool,
-	/// Prepare the game's shaders before the first start (the launcher's job).
-	pub prepare_shaders: bool,
-	/// Ask GitHub for a newer release at every start (the launcher's updates,
-	/// docs/UPDATES.md).
-	pub check_updates: bool,
+    /// Safe mode for the next start only: a window, the default PC settings, no upscaler.
+    pub safe_mode: bool,
+    /// Prepare the game's shaders before the first start (the launcher's job).
+    pub prepare_shaders: bool,
+    /// Ask GitHub for a newer release at every start (the launcher's updates, docs/UPDATES.md).
+    pub check_updates: bool,
 }
 
 impl Launch {
-	pub fn load(p: &Paths) -> Launch {
-		let kv = read_kv(&p.launch_file());
-		let get = |k: &str| kv.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
-		Launch {
-			safe_mode: get("safe_mode") == Some("1"),
-			prepare_shaders: get("prepare_shaders") != Some("0"),
-			check_updates: get("check_updates") != Some("0"),
-		}
-	}
+    pub fn load(p: &Paths) -> Launch {
+        let kv = read_kv(&p.launch_file());
+        let get = |k: &str| kv.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
+        Launch { safe_mode: get("safe_mode") == Some("1"), prepare_shaders: get("prepare_shaders") != Some("0"), check_updates: get("check_updates") != Some("0") }
+    }
 
-	pub fn save(&self, p: &Paths) -> std::io::Result<()> {
-		std::fs::create_dir_all(&p.user)?;
-		let t = format!(
-			"# The launcher's options for the next start; written by the launcher\nsafe_mode = {}\nprepare_shaders = {}\ncheck_updates = {}\n",
-			self.safe_mode as u8, self.prepare_shaders as u8, self.check_updates as u8
-		);
-		std::fs::write(p.launch_file(), t)
-	}
+    pub fn save(&self, p: &Paths) -> std::io::Result<()> {
+        std::fs::create_dir_all(&p.user)?;
+        let t = format!(
+            "# The launcher's options for the next start; written by the launcher\nsafe_mode = {}\nprepare_shaders = {}\ncheck_updates = {}\n",
+            self.safe_mode as u8, self.prepare_shaders as u8, self.check_updates as u8
+        );
+        std::fs::write(p.launch_file(), t)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-	use super::*;
+    use super::*;
 
-	#[test]
-	fn layouts() {
-		let tmp =
-			std::env::temp_dir().join(format!("dsconfig-paths-{}", std::process::id()));
-		let dev = tmp.join("checkout");
-		std::fs::create_dir_all(dev.join("local-data")).unwrap();
-		std::fs::create_dir_all(dev.join("crates")).unwrap();
-		std::fs::create_dir_all(dev.join("target").join("release")).unwrap();
-		std::fs::write(dev.join("Cargo.toml"), "").unwrap();
-		// (DSPORT_HOME would override every layout.)
-		if std::env::var_os("DSPORT_HOME").is_none() {
-			let p = Paths::for_exe(&dev.join("target").join("release").join(GAME_EXE));
-			assert_eq!(p.layout, Layout::Dev);
-			assert_eq!(p.user, dev.join("local-data"));
-			assert_eq!(p.logs(), dev.join("local-data").join("runs"));
-			assert_eq!(p.shaders(), dev.join("local-data"));
-			assert_eq!(p.upscalers(), dev.join("local-data").join("upscalers"));
+    #[test]
+    fn layouts() {
+        let tmp = std::env::temp_dir().join(format!("dsconfig-paths-{}", std::process::id()));
+        let dev = tmp.join("checkout");
+        std::fs::create_dir_all(dev.join("local-data")).unwrap();
+        std::fs::create_dir_all(dev.join("crates")).unwrap();
+        std::fs::create_dir_all(dev.join("target").join("release")).unwrap();
+        std::fs::write(dev.join("Cargo.toml"), "").unwrap();
+        // (DSPORT_HOME would override every layout.)
+        if std::env::var_os("DSPORT_HOME").is_none() {
+            let p = Paths::for_exe(&dev.join("target").join("release").join(GAME_EXE));
+            assert_eq!(p.layout, Layout::Dev);
+            assert_eq!(p.user, dev.join("local-data"));
+            assert_eq!(p.logs(), dev.join("local-data").join("runs"));
+            assert_eq!(p.shaders(), dev.join("local-data"));
+            assert_eq!(p.upscalers(), dev.join("local-data").join("upscalers"));
 
-			// (The run scripts' copy of the build in local-data\bin: the development
-			// layout.)
-			let bin = dev.join("local-data").join("bin");
-			std::fs::create_dir_all(&bin).unwrap();
-			let p = Paths::for_exe(&bin.join(GAME_EXE_DEV));
-			assert_eq!(p.layout, Layout::Dev);
-			// (A package in the checkout's dist\: an install, not the development
-			// layout.)
-			let pkg = dev.join("dist").join("Monumental-0.1.0");
-			std::fs::create_dir_all(&pkg).unwrap();
-			let p = Paths::for_exe(&pkg.join(GAME_EXE));
-			assert_eq!(p.layout, Layout::Portable);
-			assert_eq!(p.user, pkg.join("user"));
+            // (The run scripts' copy of the build in local-data\bin: the development layout.)
+            let bin = dev.join("local-data").join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            let p = Paths::for_exe(&bin.join(GAME_EXE_DEV));
+            assert_eq!(p.layout, Layout::Dev);
+            // (A package in the checkout's dist\: an install, not the development
+            // layout.)
+            let pkg = dev.join("dist").join("Monumental-0.1.0");
+            std::fs::create_dir_all(&pkg).unwrap();
+            let p = Paths::for_exe(&pkg.join(GAME_EXE));
+            assert_eq!(p.layout, Layout::Portable);
+            assert_eq!(p.user, pkg.join("user"));
 
-			let rel = tmp.join("Games").join("Monumental");
-			std::fs::create_dir_all(&rel).unwrap();
-			// (A stray local-data folder above a player's folder.)
-			std::fs::create_dir_all(tmp.join("local-data")).unwrap();
-			let p = Paths::for_exe(&rel.join(GAME_EXE));
-			assert_eq!(p.layout, Layout::Portable);
-			assert_eq!(p.user, rel.join("user"));
-			assert_eq!(p.cache, rel.join("user"));
-			assert_eq!(p.logs(), rel.join("user").join("logs"));
-			assert_eq!(p.shaders(), rel.join("user").join("shaders"));
-			assert_eq!(p.upscalers(), rel.join("upscalers"));
-			assert_eq!(p.folder_problem(), None);
-		}
-		let _ = std::fs::remove_dir_all(&tmp);
-	}
+            let rel = tmp.join("Games").join("Monumental");
+            std::fs::create_dir_all(&rel).unwrap();
+            // (A stray local-data folder above a player's folder.)
+            std::fs::create_dir_all(tmp.join("local-data")).unwrap();
+            let p = Paths::for_exe(&rel.join(GAME_EXE));
+            assert_eq!(p.layout, Layout::Portable);
+            assert_eq!(p.user, rel.join("user"));
+            assert_eq!(p.cache, rel.join("user"));
+            assert_eq!(p.logs(), rel.join("user").join("logs"));
+            assert_eq!(p.shaders(), rel.join("user").join("shaders"));
+            assert_eq!(p.upscalers(), rel.join("upscalers"));
+            assert_eq!(p.folder_problem(), None);
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
-	#[test]
-	fn protected_roots() {
-		let root = Path::new(r"C:\Program Files");
-		assert!(starts_with_ignore_case(
-			Path::new(r"c:\program files\Monumental"),
-			root
-		));
-		assert!(!starts_with_ignore_case(
-			Path::new(r"C:\Program Files Games\Monumental"),
-			root
-		));
-		assert!(!starts_with_ignore_case(Path::new(r"C:\Monumental"), root));
-		assert!(!starts_with_ignore_case(Path::new(r"C:\"), root));
-	}
+    #[test]
+    fn protected_roots() {
+        let root = Path::new(r"C:\Program Files");
+        assert!(starts_with_ignore_case(Path::new(r"c:\program files\Monumental"), root));
+        assert!(!starts_with_ignore_case(Path::new(r"C:\Program Files Games\Monumental"), root));
+        assert!(!starts_with_ignore_case(Path::new(r"C:\Monumental"), root));
+        assert!(!starts_with_ignore_case(Path::new(r"C:\"), root));
+    }
 
-	#[test]
-	fn launch_options() {
-		let tmp = std::env::temp_dir()
-			.join(format!("dsconfig-launch-{}", std::process::id()));
-		let p = Paths {
-			layout: Layout::Portable,
-			exe_dir: tmp.clone(),
-			user: tmp.clone(),
-			cache: tmp.clone(),
-			root: None,
-		};
-		assert_eq!(
-			Launch::load(&p),
-			Launch {
-				safe_mode: false,
-				prepare_shaders: true,
-				check_updates: true
-			}
-		);
-		let l = Launch {
-			safe_mode: true,
-			prepare_shaders: false,
-			check_updates: false,
-		};
-		l.save(&p).unwrap();
-		assert_eq!(Launch::load(&p), l);
-		let _ = std::fs::remove_dir_all(&tmp);
-	}
+    #[test]
+    fn launch_options() {
+        let tmp = std::env::temp_dir().join(format!("dsconfig-launch-{}", std::process::id()));
+        let p = Paths { layout: Layout::Portable, exe_dir: tmp.clone(), user: tmp.clone(), cache: tmp.clone(), root: None };
+        assert_eq!(Launch::load(&p), Launch { safe_mode: false, prepare_shaders: true, check_updates: true });
+        let l = Launch { safe_mode: true, prepare_shaders: false, check_updates: false };
+        l.save(&p).unwrap();
+        assert_eq!(Launch::load(&p), l);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

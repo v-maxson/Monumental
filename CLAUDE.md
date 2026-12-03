@@ -19,8 +19,8 @@ libraries are reimplemented (`crates/runtime/src/hle`); the GPU's command stream
 - Keep code concise. Write what the task needs and let code grow only when it must; remove dead
   code, unused options and leftovers. Prefer the simplest form that works, never at the cost of
   functionality or performance.
-- Keep formatting uniform: `scripts\fmt.ps1` (pinned nightly rustfmt; hard tabs 8 wide, 100
-  columns), and `scripts\fmt.ps1 -Check` before committing. Never stable `cargo fmt`.
+- Formatting follows the original repository's (Regaliant's): 4-space indents, long lines as
+  they are, no formatter. Don't reformat code a change does not touch.
 - Comments follow the same rule: short, and only for what the code does not make obvious. They
   describe the code as it is: no dated history, no plans or milestones, no restating the code.
 - `// SAFETY: FFI` on unsafe blocks that are unsafe only because of FFI.
@@ -48,4 +48,4 @@ libraries are reimplemented (`crates/runtime/src/hle`); the GPU's command stream
 - Run tools from a checkout with `DSPORT_HOME=<folder>` holding a `game.txt`, never against a
   player's `user` folder. Run `dsport.exe` from a shell that waits for it (Bash, with output
   piped).
-- Git has `core.autocrlf=true`; `rustfmt.toml` forces LF.
+- `.gitattributes` keeps LF in the working tree (CRLF for `.cmd` and `.bat`).

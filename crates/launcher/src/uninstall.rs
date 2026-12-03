@@ -21,19 +21,19 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 /// The files a package holds besides the launcher itself (`scripts\package.ps1`'s allowlist).
 pub(crate) const PACKAGE_FILES: &[&str] = &[
-	"monumental.exe",
-	"README.txt",
-	"upscalers\\libxess.dll",
-	"upscalers\\libxess.license.txt",
-	"upscalers\\libxess.third-party-programs.txt",
-	"upscalers\\sl.interposer.dll",
-	"upscalers\\sl.common.dll",
-	"upscalers\\sl.dlss.dll",
-	"upscalers\\streamline.license.txt",
-	"upscalers\\streamline.3rd-party-licenses.md",
-	"upscalers\\amd_fidelityfx_loader_vk.dll",
-	"upscalers\\amd_fidelityfx_upscaler_vk.dll",
-	"upscalers\\fidelityfx.license.md",
+    "monumental.exe",
+    "README.txt",
+    "upscalers\\libxess.dll",
+    "upscalers\\libxess.license.txt",
+    "upscalers\\libxess.third-party-programs.txt",
+    "upscalers\\sl.interposer.dll",
+    "upscalers\\sl.common.dll",
+    "upscalers\\sl.dlss.dll",
+    "upscalers\\streamline.license.txt",
+    "upscalers\\streamline.3rd-party-licenses.md",
+    "upscalers\\amd_fidelityfx_loader_vk.dll",
+    "upscalers\\amd_fidelityfx_upscaler_vk.dll",
+    "upscalers\\fidelityfx.license.md",
 ];
 
 /// Names in the settings folder kept with the saves (unless the player deletes them), as name
@@ -47,384 +47,274 @@ const ADDONS: &str = "Add-ons";
 
 /// Bytes under `p` (files only).
 fn size_of(p: &Path) -> u64 {
-	let Ok(rd) = std::fs::read_dir(p) else {
-		return std::fs::metadata(p).map_or(0, |m| m.len());
-	};
-	rd.flatten()
-		.map(|e| match e.file_type() {
-			Ok(t) if t.is_dir() => size_of(&e.path()),
-			Ok(_) => e.metadata().map_or(0, |m| m.len()),
-			Err(_) => 0,
-		})
-		.sum()
+    let Ok(rd) = std::fs::read_dir(p) else {
+        return std::fs::metadata(p).map_or(0, |m| m.len());
+    };
+    rd.flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => size_of(&e.path()),
+            Ok(_) => e.metadata().map_or(0, |m| m.len()),
+            Err(_) => 0,
+        })
+        .sum()
 }
 
 fn human(b: u64) -> String {
-	if b >= 1 << 30 {
-		format!("{:.1} GB", b as f64 / (1u64 << 30) as f64)
-	} else {
-		format!("{} MB", (b >> 20).max(1))
-	}
+    if b >= 1 << 30 { format!("{:.1} GB", b as f64 / (1u64 << 30) as f64) } else { format!("{} MB", (b >> 20).max(1)) }
 }
 
 /// Removes `p` (a file or a folder with all it holds); failures are collected.
 fn remove(p: &Path, failed: &mut Vec<String>) {
-	let r = if p.is_dir() {
-		std::fs::remove_dir_all(p)
-	} else {
-		std::fs::remove_file(p)
-	};
-	if let Err(e) = r {
-		if p.exists() {
-			failed.push(format!("{}: {e}", p.display()));
-		}
-	}
+    let r = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+    if let Err(e) = r {
+        if p.exists() {
+            failed.push(format!("{}: {e}", p.display()));
+        }
+    }
 }
 
 /// Whether entry `name` starts with one of `keep` (case-insensitive).
 fn kept_name(name: &str, keep: &[&str]) -> bool {
-	keep.iter()
-		.any(|k| name.len() >= k.len() && name[..k.len()].eq_ignore_ascii_case(k))
+    keep.iter().any(|k| name.len() >= k.len() && name[..k.len()].eq_ignore_ascii_case(k))
 }
 
 /// Whether `p` must stay whatever folder it is in: a game archive (.zar), or the game folder the
 /// launcher uses or a folder holding it (a player may have put the game inside Monumental's own
 /// folders; the review of 2026-11-25 night).
 fn protected(p: &Path, game: Option<&Path>) -> bool {
-	if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zar")) {
-		return true;
-	}
-	// (Game files by what they hold, whatever the records say: game.txt may be gone already.)
-	if p.is_dir() && holds_game(p, 4) {
-		return true;
-	}
-	// (Compared lowercase with one separator: paths may mix / and \.)
-	let norm = |q: &Path| {
-		q.to_string_lossy()
-			.to_lowercase()
-			.replace('/', "\\")
-			.trim_end_matches('\\')
-			.to_string()
-	};
-	game.is_some_and(|g| {
-		let (g, p) = (norm(g), norm(p));
-		g == p || g.starts_with(&format!("{p}\\"))
-	})
+    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zar")) {
+        return true;
+    }
+    // (Game files by what they hold, whatever the records say: game.txt may be gone already.)
+    if p.is_dir() && holds_game(p, 4) {
+        return true;
+    }
+    // (Compared lowercase with one separator: paths may mix / and \.)
+    let norm = |q: &Path| q.to_string_lossy().to_lowercase().replace('/', "\\").trim_end_matches('\\').to_string();
+    game.is_some_and(|g| {
+        let (g, p) = (norm(g), norm(p));
+        g == p || g.starts_with(&format!("{p}\\"))
+    })
 }
 
 /// Whether folder `dir` holds a game's files within `depth` levels: an `eboot.bin`, an `sce_sys`
 /// folder or a .zar archive.
 fn holds_game(dir: &Path, depth: u32) -> bool {
-	let Ok(rd) = std::fs::read_dir(dir) else {
-		return false;
-	};
-	for e in rd.flatten() {
-		let name = e.file_name().to_string_lossy().to_lowercase();
-		let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
-		if (!is_dir && (name == "eboot.bin" || name.ends_with(".zar")))
-			|| (is_dir && name == "sce_sys")
-		{
-			return true;
-		}
-		if is_dir && depth > 1 && holds_game(&e.path(), depth - 1) {
-			return true;
-		}
-	}
-	false
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
+        if (!is_dir && (name == "eboot.bin" || name.ends_with(".zar"))) || (is_dir && name == "sce_sys") {
+            return true;
+        }
+        if is_dir && depth > 1 && holds_game(&e.path(), depth - 1) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Removes the entries of `dir` except those `keep` names (prefixes) and the protected ones, then
 /// `dir` itself when that left it empty.
 fn clear_folder(dir: &Path, keep: &[&str], game: Option<&Path>, failed: &mut Vec<String>) {
-	let Ok(rd) = std::fs::read_dir(dir) else {
-		return;
-	};
-	for e in rd.flatten() {
-		let name = e.file_name().to_string_lossy().into_owned();
-		if kept_name(&name, keep) || protected(&e.path(), game) {
-			continue;
-		}
-		remove(&e.path(), failed);
-	}
-	let _ = std::fs::remove_dir(dir);
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if kept_name(&name, keep) || protected(&e.path(), game) {
+            continue;
+        }
+        remove(&e.path(), failed);
+    }
+    let _ = std::fs::remove_dir(dir);
 }
 
 /// Whether any of `places` (folders) holds anything.
 fn saves_found(places: &[PathBuf]) -> bool {
-	places.iter()
-		.any(|p| std::fs::read_dir(p).is_ok_and(|mut rd| rd.next().is_some()))
+    places.iter().any(|p| std::fs::read_dir(p).is_ok_and(|mut rd| rd.next().is_some()))
 }
 
 /// Whether `p` is Monumental's own folder: the `user` folder beside the programs. Nothing else is
 /// cleared.
 fn ours(paths: &Paths, p: &Path) -> bool {
-	match paths.layout {
-		Layout::Portable => {
-			p.parent() == Some(paths.exe_dir.as_path())
-				&& p.file_name()
-					.is_some_and(|n| n.eq_ignore_ascii_case("user"))
-		}
-		Layout::Dev => false,
-	}
+    match paths.layout {
+        Layout::Portable => p.parent() == Some(paths.exe_dir.as_path()) && p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("user")),
+        Layout::Dev => false,
+    }
 }
 
 /// The folders that hold saves: the settings folder's (the PS5 import folder by its prefix).
 fn save_places(paths: &Paths) -> Vec<PathBuf> {
-	let mut v: Vec<PathBuf> = Vec::new();
-	if let Ok(rd) = std::fs::read_dir(&paths.user) {
-		for e in rd.flatten() {
-			let name = e.file_name().to_string_lossy().into_owned();
-			if kept_name(&name, SAVE_HOLDERS) && e.file_type().is_ok_and(|t| t.is_dir())
-			{
-				v.push(e.path());
-			}
-		}
-	}
-	v
+    let mut v: Vec<PathBuf> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&paths.user) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if kept_name(&name, SAVE_HOLDERS) && e.file_type().is_ok_and(|t| t.is_dir()) {
+                v.push(e.path());
+            }
+        }
+    }
+    v
 }
 
 /// The Uninstall button.
 pub fn run(app: &mut App) {
-	let paths = app.paths.clone();
-	if paths.layout == Layout::Dev {
-		unsafe {
-			crate::ui::message(
-				app.hwnd,
-				"This copy runs from a development checkout. Uninstall is for installed copies.",
-				TITLE,
-				MB_ICONINFORMATION | MB_OK,
-			)
-		};
-		return;
-	}
-	if app.running.is_some() {
-		app.set_status("Close the game first.");
-		return;
-	}
-	if crate::shaders::running(app) || crate::game::compressing(app) {
-		app.set_status("Stop the shader preparation or the compression first.");
-		return;
-	}
-	if crate::update::downloading(app) {
-		app.set_status("An update is being downloaded. Uninstall when it is done.");
-		return;
-	}
-	let data = human(size_of(&paths.user));
-	let text = format!(
-		"Uninstall Monumental from this PC?\n\nThis removes its program files, its prepared shaders, logs and settings ({data}).\n\nYour game files and add-ons are not touched."
-	);
-	if unsafe {
-		crate::ui::message(
-			app.hwnd,
-			&text,
-			TITLE,
-			MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,
-		)
-	} != IDOK
-	{
-		return;
-	}
-	let mut delete_saves = false;
-	if saves_found(&save_places(&paths)) {
-		let text = "Delete your saves too?\n\nYes deletes them for good.\nNo keeps them, so a later install continues where you left off.";
-		match unsafe {
-			crate::ui::message(
-				app.hwnd,
-				text,
-				TITLE,
-				MB_ICONQUESTION | MB_YESNOCANCEL | MB_DEFBUTTON2,
-			)
-		} {
-			IDYES => delete_saves = true,
-			IDNO => {}
-			_ => return,
-		}
-	}
-	let (failed, kept) = perform(&paths, delete_saves);
-	let mut text = if failed.is_empty() {
-		"Monumental was removed.".to_string()
-	} else {
-		format!("Some files could not be removed:\n{}", failed.join("\n"))
-	};
-	text.push_str(&format!("\n\nTo finish, delete the folder it ran from once this window has closed:\n{}\nThe launcher cannot delete its own file while it runs.", paths.exe_dir.display()));
-	if !kept.is_empty() {
-		text.push_str("\n\n");
-		text.push_str(&kept.join("\n"));
-	}
-	unsafe {
-		crate::ui::message(
-			app.hwnd,
-			&text,
-			TITLE,
-			if failed.is_empty() {
-				MB_ICONINFORMATION | MB_OK
-			} else {
-				MB_ICONWARNING | MB_OK
-			},
-		)
-	};
-	show_folder(&paths.exe_dir);
-	unsafe { PostMessageW(app.hwnd, WM_CLOSE, 0, 0) };
+    let paths = app.paths.clone();
+    if paths.layout == Layout::Dev {
+        unsafe { crate::ui::message(app.hwnd, "This copy runs from a development checkout. Uninstall is for installed copies.", TITLE, MB_ICONINFORMATION | MB_OK) };
+        return;
+    }
+    if app.running.is_some() {
+        app.set_status("Close the game first.");
+        return;
+    }
+    if crate::shaders::running(app) || crate::game::compressing(app) {
+        app.set_status("Stop the shader preparation or the compression first.");
+        return;
+    }
+    if crate::update::downloading(app) {
+        app.set_status("An update is being downloaded. Uninstall when it is done.");
+        return;
+    }
+    let data = human(size_of(&paths.user));
+    let text = format!("Uninstall Monumental from this PC?\n\nThis removes its program files, its prepared shaders, logs and settings ({data}).\n\nYour game files and add-ons are not touched.");
+    if unsafe { crate::ui::message(app.hwnd, &text, TITLE, MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2) } != IDOK {
+        return;
+    }
+    let mut delete_saves = false;
+    if saves_found(&save_places(&paths)) {
+        let text = "Delete your saves too?\n\nYes deletes them for good.\nNo keeps them, so a later install continues where you left off.";
+        match unsafe { crate::ui::message(app.hwnd, text, TITLE, MB_ICONQUESTION | MB_YESNOCANCEL | MB_DEFBUTTON2) } {
+            IDYES => delete_saves = true,
+            IDNO => {}
+            _ => return,
+        }
+    }
+    let (failed, kept) = perform(&paths, delete_saves);
+    let mut text = if failed.is_empty() { "Monumental was removed.".to_string() } else { format!("Some files could not be removed:\n{}", failed.join("\n")) };
+    text.push_str(&format!("\n\nTo finish, delete the folder it ran from once this window has closed:\n{}\nThe launcher cannot delete its own file while it runs.", paths.exe_dir.display()));
+    if !kept.is_empty() {
+        text.push_str("\n\n");
+        text.push_str(&kept.join("\n"));
+    }
+    unsafe { crate::ui::message(app.hwnd, &text, TITLE, if failed.is_empty() { MB_ICONINFORMATION | MB_OK } else { MB_ICONWARNING | MB_OK }) };
+    show_folder(&paths.exe_dir);
+    unsafe { PostMessageW(app.hwnd, WM_CLOSE, 0, 0) };
 }
 
 /// The removal itself (`run` asked first): what failed and what was kept, as lines for the
 /// player.
 fn perform(paths: &Paths, delete_saves: bool) -> (Vec<String>, Vec<String>) {
-	let mut failed = Vec::new();
-	// (The game folder the launcher uses, read before its record goes: never removed.)
-	let game = paths.chosen_game();
-	let game = game.as_deref();
-	// Settings, shaders, logs, the runtime folders, and the saves when asked (add-ons kept).
-	if ours(paths, &paths.user) {
-		let mut keep = vec![ADDONS];
-		if !delete_saves {
-			keep.extend_from_slice(SAVE_ENTRIES);
-		}
-		clear_folder(&paths.user, &keep, game, &mut failed);
-	}
-	// The program files, by name.
-	for f in PACKAGE_FILES {
-		let p = paths.exe_dir.join(f);
-		if p.is_file() {
-			remove(&p, &mut failed);
-		}
-	}
-	// The update's own folders (earlier versions' backups, unfinished updates) and its journal.
-	for p in crate::update::own_files(&paths.exe_dir) {
-		remove(&p, &mut failed);
-	}
-	let up = paths.exe_dir.join("upscalers");
-	let _ = std::fs::remove_dir(&up);
-	let mut kept = Vec::new();
-	if !delete_saves {
-		if let Some(p) = save_places(paths)
-			.into_iter()
-			.find(|p| saves_found(std::slice::from_ref(p)))
-		{
-			kept.push(format!("Your saves are kept in {}.", p.display()));
-		}
-	}
-	if up.join("nvngx_dlss.dll").is_file() {
-		kept.push(format!("Your own DLSS file is kept in {}.", up.display()));
-	}
-	(failed, kept)
+    let mut failed = Vec::new();
+    // (The game folder the launcher uses, read before its record goes: never removed.)
+    let game = paths.chosen_game();
+    let game = game.as_deref();
+    // Settings, shaders, logs, the runtime folders, and the saves when asked (add-ons kept).
+    if ours(paths, &paths.user) {
+        let mut keep = vec![ADDONS];
+        if !delete_saves {
+            keep.extend_from_slice(SAVE_ENTRIES);
+        }
+        clear_folder(&paths.user, &keep, game, &mut failed);
+    }
+    // The program files, by name.
+    for f in PACKAGE_FILES {
+        let p = paths.exe_dir.join(f);
+        if p.is_file() {
+            remove(&p, &mut failed);
+        }
+    }
+    // The update's own folders (earlier versions' backups, unfinished updates) and its journal.
+    for p in crate::update::own_files(&paths.exe_dir) {
+        remove(&p, &mut failed);
+    }
+    let up = paths.exe_dir.join("upscalers");
+    let _ = std::fs::remove_dir(&up);
+    let mut kept = Vec::new();
+    if !delete_saves {
+        if let Some(p) = save_places(paths).into_iter().find(|p| saves_found(std::slice::from_ref(p))) {
+            kept.push(format!("Your saves are kept in {}.", p.display()));
+        }
+    }
+    if up.join("nvngx_dlss.dll").is_file() {
+        kept.push(format!("Your own DLSS file is kept in {}.", up.display()));
+    }
+    (failed, kept)
 }
 
 /// The package's folder in File Explorer, selected in its parent, for the player to delete once
 /// the launcher has closed.
 fn show_folder(exe_dir: &Path) {
-	use std::os::windows::process::CommandExt;
-	let _ = std::process::Command::new("explorer.exe")
-		.raw_arg(format!("/select,\"{}\"", exe_dir.display()))
-		.spawn();
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", exe_dir.display())).spawn();
 }
 
 #[cfg(test)]
 mod tests {
-	use super::*;
+    use super::*;
 
-	/// A portable install in a temporary folder: everything Monumental adds goes, the saves
-	/// only when asked, while add-ons, the player's DLSS file, a game folder, an
-	/// archive and another file beside the programs stay.
-	#[test]
-	fn removes_only_its_own() {
-		let root = std::env::temp_dir()
-			.join(format!("monumental-uninstall-test-{}", std::process::id()));
-		let _ = std::fs::remove_dir_all(&root);
-		let put = |p: &str| {
-			let f = root.join(p);
-			std::fs::create_dir_all(f.parent().unwrap()).unwrap();
-			std::fs::write(f, b"x").unwrap();
-		};
-		let programs = [
-			"monumental.exe",
-			"monumental-launcher.exe",
-			"README.txt",
-			"upscalers/libxess.dll",
-			"upscalers/nvngx_dlss.dll",
-			"upscalers/sl.dlss.dll",
-		];
-		// (Inside the settings folder too: the renamed PS5 import folder, an archive and
-		// the game folder the launcher uses, which a player may have put
-		// there.)
-		let data = [
-			"user/pcsettings.txt",
-			"user/shaders/a.bin",
-			"user/logs/x/dsport.log",
-			"user/saves/u/SAVEDATA0PlayerProfile0/USR-DATA",
-			"user/save-backups/b",
-			"user/Add-ons/pkg",
-			"user/PS5 Saves (imported 20261125-120000)/SAVEDATA0PlayerProfile0/USR-DATA",
-			"user/mygame.zar",
-			"user/games/PPSA01341-app0/eboot.bin",
-		];
-		let others = ["PPSA01341-app0/eboot.bin", "game.zar", "notes.txt"];
-		for f in programs.iter().chain(&data).chain(&others) {
-			put(f);
-		}
-		std::fs::write(
-			root.join("user/game.txt"),
-			root.join("user/games/PPSA01341-app0")
-				.to_string_lossy()
-				.as_bytes(),
-		)
-		.unwrap();
-		let paths = Paths::for_exe(&root.join("monumental-launcher.exe"));
-		assert_eq!(paths.layout, Layout::Portable);
-		assert!(saves_found(&save_places(&paths)));
-		let (failed, kept) = perform(&paths, false);
-		assert!(failed.is_empty(), "{failed:?}");
-		for gone in [
-			"monumental.exe",
-			"README.txt",
-			"upscalers/libxess.dll",
-			"upscalers/sl.dlss.dll",
-			"user/pcsettings.txt",
-			"user/shaders",
-			"user/logs",
-			"user/game.txt",
-		] {
-			assert!(!root.join(gone).exists(), "{gone} left");
-		}
-		let always = [
-			"upscalers/nvngx_dlss.dll",
-			"user/Add-ons/pkg",
-			"user/mygame.zar",
-			"user/games/PPSA01341-app0/eboot.bin",
-			"PPSA01341-app0/eboot.bin",
-			"game.zar",
-			"notes.txt",
-			"monumental-launcher.exe",
-		];
-		for stays in always.iter().chain(&[
-			"user/saves/u/SAVEDATA0PlayerProfile0/USR-DATA",
-			"user/save-backups/b",
-			"user/PS5 Saves (imported 20261125-120000)/SAVEDATA0PlayerProfile0/USR-DATA",
-		]) {
-			assert!(root.join(stays).exists(), "{stays} removed");
-		}
-		assert_eq!(kept.len(), 2, "{kept:?}");
-		assert!(
-			kept[0].contains("user"),
-			"the note names the saves' folder: {kept:?}"
-		);
-		// Then the saves too; add-ons, archives and the game's files still stay.
-		let (failed, _) = perform(&paths, true);
-		assert!(failed.is_empty(), "{failed:?}");
-		for gone in [
-			"user/saves",
-			"user/save-backups",
-			"user/PS5 Saves (imported 20261125-120000)",
-		] {
-			assert!(!root.join(gone).exists(), "{gone} left");
-		}
-		for stays in always {
-			assert!(root.join(stays).exists(), "{stays} removed");
-		}
-		// A settings folder without saves asks nothing.
-		std::fs::create_dir_all(root.join("user")).unwrap();
-		std::fs::write(root.join("user/pcsettings.txt"), b"x").unwrap();
-		assert!(!saves_found(&save_places(&paths)));
-		let _ = std::fs::remove_dir_all(&root);
-	}
+    /// A portable install in a temporary folder: everything Monumental adds goes, the saves
+    /// only when asked, while add-ons, the player's DLSS file, a game folder, an
+    /// archive and another file beside the programs stay.
+    #[test]
+    fn removes_only_its_own() {
+        let root = std::env::temp_dir().join(format!("monumental-uninstall-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |p: &str| {
+            let f = root.join(p);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, b"x").unwrap();
+        };
+        let programs = ["monumental.exe", "monumental-launcher.exe", "README.txt", "upscalers/libxess.dll", "upscalers/nvngx_dlss.dll", "upscalers/sl.dlss.dll"];
+        // (Inside the settings folder too: the renamed PS5 import folder, an archive and
+        // the game folder the launcher uses, which a player may have put
+        // there.)
+        let data = [
+            "user/pcsettings.txt",
+            "user/shaders/a.bin",
+            "user/logs/x/dsport.log",
+            "user/saves/u/SAVEDATA0PlayerProfile0/USR-DATA",
+            "user/save-backups/b",
+            "user/Add-ons/pkg",
+            "user/PS5 Saves (imported 20261125-120000)/SAVEDATA0PlayerProfile0/USR-DATA",
+            "user/mygame.zar",
+            "user/games/PPSA01341-app0/eboot.bin",
+        ];
+        let others = ["PPSA01341-app0/eboot.bin", "game.zar", "notes.txt"];
+        for f in programs.iter().chain(&data).chain(&others) {
+            put(f);
+        }
+        std::fs::write(root.join("user/game.txt"), root.join("user/games/PPSA01341-app0").to_string_lossy().as_bytes()).unwrap();
+        let paths = Paths::for_exe(&root.join("monumental-launcher.exe"));
+        assert_eq!(paths.layout, Layout::Portable);
+        assert!(saves_found(&save_places(&paths)));
+        let (failed, kept) = perform(&paths, false);
+        assert!(failed.is_empty(), "{failed:?}");
+        for gone in ["monumental.exe", "README.txt", "upscalers/libxess.dll", "upscalers/sl.dlss.dll", "user/pcsettings.txt", "user/shaders", "user/logs", "user/game.txt"] {
+            assert!(!root.join(gone).exists(), "{gone} left");
+        }
+        let always = ["upscalers/nvngx_dlss.dll", "user/Add-ons/pkg", "user/mygame.zar", "user/games/PPSA01341-app0/eboot.bin", "PPSA01341-app0/eboot.bin", "game.zar", "notes.txt", "monumental-launcher.exe"];
+        for stays in always.iter().chain(&["user/saves/u/SAVEDATA0PlayerProfile0/USR-DATA", "user/save-backups/b", "user/PS5 Saves (imported 20261125-120000)/SAVEDATA0PlayerProfile0/USR-DATA"]) {
+            assert!(root.join(stays).exists(), "{stays} removed");
+        }
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert!(kept[0].contains("user"), "the note names the saves' folder: {kept:?}");
+        // Then the saves too; add-ons, archives and the game's files still stay.
+        let (failed, _) = perform(&paths, true);
+        assert!(failed.is_empty(), "{failed:?}");
+        for gone in ["user/saves", "user/save-backups", "user/PS5 Saves (imported 20261125-120000)"] {
+            assert!(!root.join(gone).exists(), "{gone} left");
+        }
+        for stays in always {
+            assert!(root.join(stays).exists(), "{stays} removed");
+        }
+        // A settings folder without saves asks nothing.
+        std::fs::create_dir_all(root.join("user")).unwrap();
+        std::fs::write(root.join("user/pcsettings.txt"), b"x").unwrap();
+        assert!(!saves_found(&save_places(&paths)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
