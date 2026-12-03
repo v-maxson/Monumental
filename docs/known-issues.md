@@ -12,7 +12,7 @@
 - Frame generation (DLSS's and FSR's) is not available yet.
 - AMD and Intel graphics cards have not been tested.
 - On graphics cards with 12 GB or less the game can run short of graphics memory in busy places. It then keeps some textures in system memory, and the frame rate there can drop.
-- On cards with 4 or 5 GB the game keeps its large images in system memory from the start. It runs, but slowly. Cards with less than 4 GB have not been tested.
+- On cards with 6 GB or less, large textures are drawn at half resolution so they fit. On cards with 4 or 5 GB the game also keeps its large images in system memory from the start. It runs, but slowly. Cards with less than 4 GB have not been tested.
 - PCs with 16 GB of memory have not been tested on a real PC. A simulation of one played the tested levels. 32 GB is recommended.
 - Online features (messages, bloodstains, co-op and invasions) are not available. The game plays offline.
 - Linux, Proton and the Steam Deck are not supported yet.

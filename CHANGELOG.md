@@ -2,6 +2,22 @@
 
 ## 0.2.0
 
+- From Regaliant 0.1.10, by its author:
+  - The US release (PPSA01342) at version 1.07 is supported. It is the same game as the
+    European one.
+  - Fixed the game ending at DLSS's start on some PCs whose address space was already full.
+  - DLSS is offered on PCs where it was left out: a crash in another check no longer counts
+    against it, other programs' overlays (such as RivaTuner's) no longer break its start, and
+    cards without some optional features (a GTX 1080 Ti) start.
+  - Fixed a GPU hang when a batch of draws filled the video-memory ring between its two stages.
+  - Fixed a rare frame with the top half of the picture black.
+  - On cards with 6 GB or less, large textures are drawn at half resolution so the game fits;
+    before, some went missing.
+  - The game recovers when presenting fails for a while (for example after the device was lost in
+    exclusive fullscreen with HDR), falling back to borderless if it keeps failing.
+  - HUD Area keeps the HUD in a 16:9 or 21:9 area of a wider screen.
+  - Language Region shows the game's other language lists (Thai, Korean and Chinese included).
+  - Fewer audio dropouts at heavy moments, the sound about 21 ms later.
 - Fixed blown-out colour patches: blocks of solid red or other colours, rainbow lines along the
   horizon and bright streaks on edges, which bloom spread over much of the screen, most often
   after a fresh shader preparation (the opening cutscene and the tutorial among the places). A
