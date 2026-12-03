@@ -294,6 +294,16 @@ pub fn mirror_clamp() -> bool {
 	MIRROR_CLAMP.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The device makes sparse 2D images whose unbound memory reads as zero and drops writes
+/// (`sparseResidencyImage2D`, `residencyNonResidentStrict`, on the main queue's family) and views
+/// with a least level of detail (VK_EXT_image_view_min_lod): a small card's textures without their
+/// top level (`images::top_out`, issue #27).
+static SPARSE_IMAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn sparse_images() -> bool {
+	SPARSE_IMAGES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn ctx() -> &'static Ctx {
 	CTX.get().expect("Vulkan not initialized")
 }
@@ -1140,6 +1150,31 @@ fn init_inner() -> Result<(), String> {
 				"front end 2 (the default), DS_RESIDENT or DS_RGM wanted but the device or the main queue family has no sparse buffers"
 			);
 		}
+		// Sparse 2D images and views with a least level of detail (issue #27;
+		// `images::top_out`): on the same queue as the sparse buffers'
+		// binds.
+		let min_lod_ext = dev_has(ash::ext::image_view_min_lod::NAME);
+		let mut min_lod_supported = vk::PhysicalDeviceImageViewMinLodFeaturesEXT::default();
+		if min_lod_ext {
+			let mut f2 = vk::PhysicalDeviceFeatures2::default()
+				.push_next(&mut min_lod_supported);
+			instance.get_physical_device_features2(pdev, &mut f2);
+		}
+		let sparse_images =
+			sparse_buffers && min_lod_ext && min_lod_supported.min_lod != 0 && {
+				let f = instance.get_physical_device_features(pdev);
+				let sp = instance
+					.get_physical_device_properties(pdev)
+					.sparse_properties;
+				f.sparse_residency_image2_d != 0
+					&& sp.residency_non_resident_strict != 0
+			};
+		if sparse_images {
+			dexts.push(ash::ext::image_view_min_lod::NAME.as_ptr());
+		}
+		SPARSE_IMAGES.store(sparse_images, std::sync::atomic::Ordering::Relaxed);
+		let mut min_lod_f =
+			vk::PhysicalDeviceImageViewMinLodFeaturesEXT::default().min_lod(true);
 		// Storage images bound one view per mip level are indexed per
 		// invocation (image_store_mip / image_load_mip).
 		let core = instance.get_physical_device_features(pdev);
@@ -1215,7 +1250,8 @@ fn init_inner() -> Result<(), String> {
 			.multi_draw_indirect(core.multi_draw_indirect != 0)
 			.sample_rate_shading(core.sample_rate_shading != 0)
 			.sparse_binding(sparse_buffers)
-			.sparse_residency_buffer(sparse_buffers);
+			.sparse_residency_buffer(sparse_buffers)
+			.sparse_residency_image2_d(sparse_images);
 		// Image tables are indexed per invocation (non-uniform indexing).
 		let mut f12_supported = vk::PhysicalDeviceVulkan12Features::default();
 		let mut f11_supported = vk::PhysicalDeviceVulkan11Features::default();
@@ -1414,6 +1450,9 @@ fn init_inner() -> Result<(), String> {
 		}
 		if has_stats {
 			dci = dci.push_next(&mut stats_f);
+		}
+		if sparse_images {
+			dci = dci.push_next(&mut min_lod_f);
 		}
 		if pbins {
 			dci = dci.push_next(&mut m5);
@@ -2066,6 +2105,34 @@ pub fn card_size() -> u64 {
 	CTX.get()
 		.map_or(0, |c| c.device_heap_size())
 		.min(sim_vram_limit().unwrap_or(u64::MAX))
+}
+
+/// The room this process has on the card, for the choices that follow what the game can use
+/// (the small-card rules, `images::big_on_small_card`): the card's size (`card_size`), or this
+/// process's budget when that is smaller, taken once at its first ask after the device is made.
+/// A 6 GB card reports a 5,994 MiB heap and gives a game ~5.2 GB, under `SMALL_CARD`'s mark by
+/// its budget though not by its heap.
+pub fn card_room() -> u64 {
+	static ROOM: OnceLock<u64> = OnceLock::new();
+	let card = card_size();
+	if card == 0 {
+		return 0;
+	}
+	*ROOM.get_or_init(|| {
+		let budget = CTX
+			.get()
+			.and_then(|c| c.device_budget())
+			.map_or(0, |(_, b)| b);
+		let room = if budget > 0 { card.min(budget) } else { card };
+		if room < card {
+			crate::info!(
+				"gpu: the room on the card taken as this process's budget, {} MiB (the card's heap {} MiB)",
+				room >> 20,
+				card >> 20
+			);
+		}
+		room
+	})
 }
 
 /// `DS_SIM_HOST_MIB=<n>` (a test of a PC with less memory, 2026-11-22): the budget of the heap
