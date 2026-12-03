@@ -1354,7 +1354,7 @@ pub fn commit_census() -> String {
         let n = v.len();
         let shown: Vec<String> = v.iter().take(16).map(|(b, (c, r, p))| format!("{b:#x} {:.0} MiB ({r} regions, protect {p:#x})", *c as f64 / (1u64 << 20) as f64)).collect();
         let small: u64 = v.iter().filter(|(_, (c, _, _))| *c < (16 << 20)).map(|(_, (c, _, _))| *c).sum();
-        format!("; largest of {n} allocations outside the guest range: {}; those under 16 MiB {:.2} GiB together", shown.join(", "), gib(small))
+        format!("; largest of {n} allocations outside the guest range: {}; those under 16 MiB {:.2} GiB together; {}", shown.join(", "), gib(small), heaps_line())
     } else {
         String::new()
     };
@@ -1373,8 +1373,52 @@ pub fn commit_census() -> String {
     )
 }
 
-/// `commit_census` every two minutes (a thread of its own; nothing else waits for it).
+/// Windows' heaps in the process (`DS_MEM_TOP=1`): how many, their committed bytes together and the
+/// largest by their handle (a heap's first segment): the libraries' and the drivers' own `malloc`
+/// memory, which the census otherwise counts as private memory outside the guest range.
+fn heaps_line() -> String {
+    use windows_sys::Win32::System::Memory::{GetProcessHeaps, HEAP_SUMMARY, HeapSummary};
+    let n = unsafe { GetProcessHeaps(0, std::ptr::null_mut()) } as usize;
+    let mut hs = vec![std::ptr::null_mut(); n + 16];
+    let got = unsafe { GetProcessHeaps(hs.len() as u32, hs.as_mut_ptr()) } as usize;
+    let mut v: Vec<(u64, u64)> = Vec::new();
+    for &h in hs.iter().take(got.min(hs.len())) {
+        let mut sm: HEAP_SUMMARY = unsafe { std::mem::zeroed() };
+        sm.cb = std::mem::size_of::<HEAP_SUMMARY>() as u32;
+        if unsafe { HeapSummary(h, 0, &mut sm) } != 0 {
+            v.push((h as u64, sm.cbCommitted as u64));
+        }
+    }
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    let total: u64 = v.iter().map(|x| x.1).sum();
+    let shown: Vec<String> = v.iter().take(6).map(|(h, c)| format!("{h:#x} {} MiB", c >> 20)).collect();
+    format!("Windows heaps: {got}, committed {:.2} GiB together (largest: {})", total as f64 / (1u64 << 30) as f64, shown.join(", "))
+}
+
+/// `commit_census` every two minutes (a thread of its own; nothing else waits for it); with
+/// `DS_MEM_TOP=1` also a line whenever the private commit moved 256 MiB since the last one (checked
+/// each second), to line its growth up with the log's events.
 pub fn start_commit_census() {
+    if env_is("DS_MEM_TOP", "1") {
+        let _ = std::thread::Builder::new().name("mem-timeline".into()).spawn(|| {
+            use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+            use windows_sys::Win32::System::Threading::GetCurrentProcess;
+            let (mut last, mut at) = (0u64, std::time::Instant::now());
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let mut c: PROCESS_MEMORY_COUNTERS_EX = unsafe { std::mem::zeroed() };
+                c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+                if unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut c as *mut PROCESS_MEMORY_COUNTERS_EX as *mut PROCESS_MEMORY_COUNTERS, c.cb) } == 0 {
+                    continue;
+                }
+                let now = c.PrivateUsage as u64;
+                if now.abs_diff(last) >= 256 << 20 {
+                    crate::info!("memory step: private commit {:.2} GiB ({:+} MiB in {} s), working set {:.2} GiB", now as f64 / (1u64 << 30) as f64, (now as i64 - last as i64) >> 20, at.elapsed().as_secs(), c.WorkingSetSize as f64 / (1u64 << 30) as f64);
+                    (last, at) = (now, std::time::Instant::now());
+                }
+            }
+        });
+    }
     let _ = std::thread::Builder::new().name("mem-census".into()).spawn(|| loop {
         std::thread::sleep(std::time::Duration::from_secs(120));
         crate::info!("{}", commit_census());
