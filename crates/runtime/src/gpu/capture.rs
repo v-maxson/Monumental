@@ -43,7 +43,8 @@ pub fn arm_next() {
 
 /// `DS_HOT_WATCH=<hex code hash>` (dev builds): after each direct dispatch of that compute
 /// program, the float images it wrote are read back; the first time one holds values over 1000,
-/// NaNs or infinities (`images::float_hot`) it is logged and the next frame captured.
+/// NaNs or infinities (`images::float_hot`) it is logged, the next frame captured, and the
+/// program's next dispatches checked against the interpreter there (`emucheck::arm_rect`).
 fn hot_watch_hash() -> Option<u64> {
 	static H: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
 	*H.get_or_init(|| {
@@ -83,16 +84,56 @@ pub fn hot_check(cp: &Cp, initiator: u32) {
 		let Ok((raw, w, h, _)) = super::images::with(|im| im.snapshot_raw(t)) else {
 			continue;
 		};
-		if let Some(r) = super::images::float_hot(fmt, &raw, w) {
+		if let Some((r, rect)) = super::images::float_hot(fmt, &raw, w) {
 			HOT_SEEN.store(true, Ordering::Relaxed);
 			arm_next();
+			let addr = super::emucheck::cs_addr(cp);
+			super::emucheck::arm_rect(addr, rect);
 			crate::warn!(
-				"hot watch: cs {:#x} wrote image {:#x} {w}x{h} {fmt:?}: {r}; capturing the next frame",
-				super::emucheck::cs_addr(cp),
+				"hot watch: cs {addr:#x} wrote image {:#x} {w}x{h} {fmt:?}: {r}; capturing the next frame and checking that region against the interpreter",
 				t.base
 			);
 			return;
 		}
+	}
+}
+
+/// Whether the program at `addr` is `DS_HOT_WATCH`'s (dev builds).
+pub fn hot_watch_addr(addr: u64) -> bool {
+	crate::DEV
+		&& hot_watch_hash()
+			.is_some_and(|h| super::shaders::program(addr).is_ok_and(|(_, c)| c == h))
+}
+
+/// `DS_HOT_WATCH`'s program's image table as bound (the spec's dimension, the entries' views'
+/// dimension, each entry's T# and the cached image its view is of): logged when it changes.
+pub fn hot_watch_table(
+	frame: u64,
+	spec: Option<&rdna::translate::ResSpec>,
+	dim: rdna::translate::ImageDim,
+	seen: &[(usize, super::desc::Tsharp, Option<super::images::ImageKey>)],
+) {
+	static LAST: Mutex<String> = Mutex::new(String::new());
+	let entries: Vec<String> = seen
+		.iter()
+		.map(|(k, t, key)| {
+			let img = key.map_or("none".into(), |i| {
+				format!(
+					"{}x{}x{} {:?} cube {} levels {}",
+					i.width, i.height, i.layers, i.format, i.cube, i.levels
+				)
+			});
+			format!(
+				"{k}: {:#x} f{} type {} {}x{}x{} -> {img}",
+				t.base, t.format, t.ty, t.width, t.height, t.depth
+			)
+		})
+		.collect();
+	let s = format!("spec {spec:?}, views {dim:?}; {}", entries.join("; "));
+	let mut last = LAST.lock();
+	if *last != s {
+		crate::info!("hot watch: frame {frame}: image table {s}");
+		*last = s;
 	}
 }
 
@@ -727,7 +768,7 @@ fn hot_images(p: &super::shaders::Prepared, s: &mut String) -> bool {
 		let fmt = super::images::vk_format(t.format)?;
 		let (raw, w, h, _) = super::images::with(|im| im.snapshot_raw(t)).ok()?;
 		super::images::float_hot(fmt, &raw, w)
-			.map(|r| format!("image {:#x} {w}x{h} {fmt:?}: {r}", t.base))
+			.map(|(r, _)| format!("image {:#x} {w}x{h} {fmt:?}: {r}", t.base))
 	};
 	let images = || {
 		p.resources.iter().enumerate().filter_map(|(i, r)| match r {

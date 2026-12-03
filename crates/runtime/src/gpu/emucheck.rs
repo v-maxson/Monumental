@@ -29,6 +29,9 @@ struct Cfg {
 	groups: u32,
 	min_bytes: usize,
 	min_groups: u64,
+	/// Only groups whose threads (as pixels, one per thread) fall in this rectangle
+	/// (x0, y0, x1, y1): `arm_rect`.
+	rect: Option<[u32; 4]>,
 }
 
 /// `<shader>[,<shader>...]|all|fmt[:<groups>[:<min bytes>[:<min groups>]]]`.
@@ -52,6 +55,7 @@ fn parse(v: &str) -> Option<Cfg> {
 		groups,
 		min_bytes,
 		min_groups,
+		rect: None,
 	})
 }
 
@@ -109,6 +113,27 @@ pub fn arm(v: &str) -> Result<(), String> {
 	ARMED.store(c.is_some(), Ordering::Relaxed);
 	*CFG.write() = c;
 	Ok(())
+}
+
+/// Checks the next 3 dispatches of the shader at `addr` in the groups covering pixels
+/// `rect` (x0, y0, x1, y1, inclusive), as when one wrote out-of-range values there.
+pub fn arm_rect(addr: u64, rect: [u32; 4]) {
+	cfg();
+	DONE.lock()
+		.unwrap()
+		.get_or_insert_with(HashMap::new)
+		.remove(&addr);
+	*CFG.write() = Some(Cfg {
+		addrs: vec![addr],
+		all: false,
+		fmt: false,
+		groups: 32,
+		min_bytes: 0,
+		min_groups: 0,
+		rect: Some(rect),
+	});
+	ARMED.store(true, Ordering::Relaxed);
+	crate::info!("emu check: armed for cs {addr:#x} at pixels {rect:?}");
 }
 
 /// Checks done so far per shader (the first 3 dispatches are checked).
@@ -386,7 +411,24 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		code_base: addr,
 		probe: super::shaders::probe_for(addr),
 	};
-	let n = (c.groups as u64).min(total).max(1);
+	// The groups sampled: the grid, or those covering `rect`.
+	let (lo, span) = match c.rect {
+		Some([x0, y0, x1, y1]) => {
+			let (lx, ly) = (local[0].max(1), local[1].max(1));
+			let lo = [
+				(x0 / lx).min(groups[0] - 1),
+				(y0 / ly).min(groups[1].max(1) - 1),
+			];
+			let hi = [
+				(x1 / lx).min(groups[0] - 1),
+				(y1 / ly).min(groups[1].max(1) - 1),
+			];
+			(lo, [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, groups[2].max(1)])
+		}
+		None => ([0, 0], [groups[0], groups[1].max(1), groups[2].max(1)]),
+	};
+	let sampled = span[0] as u64 * span[1] as u64 * span[2] as u64;
+	let n = (c.groups as u64).min(sampled).max(1);
 	let mut env = Env {
 		writes: BTreeMap::new(),
 		images: HashMap::new(),
@@ -477,11 +519,11 @@ pub fn prepare(cp: &Cp, groups: [u32; 3], initiator: u32) -> Option<Pending> {
 		})
 		.unwrap_or_default();
 	for k in 0..n {
-		let lin = k * total / n + (total / n) / 2;
+		let lin = k * sampled / n + (sampled / n) / 2;
 		let g = [
-			(lin % groups[0] as u64) as u32,
-			((lin / groups[0] as u64) % groups[1].max(1) as u64) as u32,
-			(lin / (groups[0] as u64 * groups[1].max(1) as u64)) as u32,
+			lo[0] + (lin % span[0] as u64) as u32,
+			lo[1] + ((lin / span[0] as u64) % span[1] as u64) as u32,
+			(lin / (span[0] as u64 * span[1] as u64)) as u32,
 		];
 		let mut l = launch.clone();
 		l.group = g;
@@ -599,6 +641,19 @@ pub fn compare(p: Pending) {
 		};
 		let (mut n, mut bad, mut rounding) = (0u64, 0u64, 0u64);
 		let mut first = Vec::new();
+		// RGBA16F texels out of range (`images::float_hot`'s limit) on either side, with
+		// both values: (texels, of them out of range on the GPU, and on the
+		// interpreter too).
+		let rgba16f = super::images::vk_format(ts.format)
+			== Some(ash::vk::Format::R16G16B16A16_SFLOAT);
+		let halves = |w: [u32; 4]| -> [f32; 4] {
+			std::array::from_fn(|k| {
+				super::images::half_to_f32((w[k / 2] >> (16 * (k % 2))) as u16)
+			})
+		};
+		let out = |v: [f32; 4]| v.iter().any(|x| !x.is_finite() || x.abs() > 1000.0);
+		let (mut hot_gpu, mut hot_both) = (0u64, 0u64);
+		let mut hot = Vec::new();
 		let mut keys: Vec<_> =
 			p.env.texels
 				.keys()
@@ -616,6 +671,14 @@ pub fn compare(p: Pending) {
 					<< (8 * (k % 4));
 			}
 			n += 1;
+			if rgba16f {
+				let (c, g) = (halves(want), halves(got));
+				hot_gpu += out(g) as u64;
+				hot_both += (out(g) && out(c)) as u64;
+				if (out(g) || out(c)) && hot.len() < 12 {
+					hot.push(format!("({x},{y}) cpu {c:?} gpu {g:?}"));
+				}
+			}
 			let differs = (0..4).any(|k| (want[k] ^ got[k]) & mask(k) != 0);
 			if differs && (0..4).all(|k| near(want[k], got[k], mask(k))) {
 				rounding += 1;
@@ -645,6 +708,12 @@ pub fn compare(p: Pending) {
 			crate::info!("{msg}");
 		} else {
 			crate::warn!("{msg}");
+		}
+		if !hot.is_empty() {
+			crate::warn!(
+				"emu check: cs {addr:#x}: image {base:#x}: {hot_gpu} texels out of range on the GPU, {hot_both} of them on the interpreter too: {}",
+				hot.join(" ")
+			);
 		}
 	}
 	// Buffer bytes, by dword for `near`.

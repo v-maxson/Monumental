@@ -1454,7 +1454,7 @@ pub fn float_stats(format: vk::Format, raw: &[u8]) -> Option<String> {
 /// 1000 in magnitude (images of several channels), NaN or infinite: their count, bounding box
 /// and the largest one's position and value. None when there are none, or when they are over a
 /// tenth of the image.
-pub fn float_hot(format: vk::Format, raw: &[u8], width: u32) -> Option<String> {
+pub fn float_hot(format: vk::Format, raw: &[u8], width: u32) -> Option<(String, [u32; 4])> {
 	use vk::Format as F;
 	let (channels, half) = match format {
 		F::R16G16B16A16_SFLOAT => (4, true),
@@ -1505,9 +1505,12 @@ pub fn float_hot(format: vk::Format, raw: &[u8], width: u32) -> Option<String> {
 		return None;
 	}
 	let (_, (x, y), v) = top?;
-	Some(format!(
-		"{n} texels over 1000, NaN or infinite in ({},{})..({},{}); largest at ({x},{y}): {v:?}",
-		lo.0, lo.1, hi.0, hi.1
+	Some((
+		format!(
+			"{n} texels over 1000, NaN or infinite in ({},{})..({},{}); largest at ({x},{y}): {v:?}",
+			lo.0, lo.1, hi.0, hi.1
+		),
+		[lo.0 as u32, lo.1 as u32, hi.0 as u32, hi.1 as u32],
 	))
 }
 
@@ -11746,7 +11749,7 @@ impl Images {
 				stats.push_str(&format!("{name}: {s}\n"));
 			}
 			// Where the out-of-range values are, and the raw texels to look at them.
-			if let Some(h) = float_hot(k.format, &raw, k.width) {
+			if let Some((h, _)) = float_hot(k.format, &raw, k.width) {
 				stats.push_str(&format!("{name}: hot: {h}\n"));
 				let _ = std::fs::write(dir.join(format!("{name}.raw")), &raw);
 			}
@@ -11978,6 +11981,11 @@ impl Images {
 	}
 
 	/// Which cached image a T# resolves to now (frame captures).
+	/// The key of the cached image `image`.
+	pub fn key_for(&self, image: vk::Image) -> Option<ImageKey> {
+		self.map.values().find(|i| i.image == image).map(|i| i.key)
+	}
+
 	pub fn describe(&self, t: &Tsharp) -> String {
 		let Some(key) = Self::key_of(t) else {
 			return "unsupported format".into();
