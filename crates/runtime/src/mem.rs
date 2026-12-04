@@ -1354,7 +1354,7 @@ pub fn commit_census() -> String {
         let n = v.len();
         let shown: Vec<String> = v.iter().take(16).map(|(b, (c, r, p))| format!("{b:#x} {:.0} MiB ({r} regions, protect {p:#x})", *c as f64 / (1u64 << 20) as f64)).collect();
         let small: u64 = v.iter().filter(|(_, (c, _, _))| *c < (16 << 20)).map(|(_, (c, _, _))| *c).sum();
-        format!("; largest of {n} allocations outside the guest range: {}; those under 16 MiB {:.2} GiB together; {}", shown.join(", "), gib(small), heaps_line())
+        format!("; largest of {n} allocations outside the guest range: {}; those under 16 MiB {:.2} GiB together; {}; images by size: {}", shown.join(", "), gib(small), heaps_line(), crate::gpu::images::by_size_line(16))
     } else {
         String::new()
     };

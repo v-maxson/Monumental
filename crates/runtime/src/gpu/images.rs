@@ -1761,6 +1761,14 @@ pub fn over_budget_line(used: u64, budget: u64) -> String {
     )
 }
 
+/// The cached images by size and format, the `n` largest groups (the memory census, `DS_MEM_TOP`).
+pub fn by_size_line(n: usize) -> String {
+    match IMAGES.try_lock() {
+        Some(g) => g.as_ref().map_or_else(String::new, |im| im.by_size(n)),
+        None => "? (busy)".into(),
+    }
+}
+
 /// The heap's room beside other processes' dedicated video memory, as the image cache's limit
 /// takes it (`maybe_evict`), or None when Windows' count of it does not fit on the card beside
 /// ours: then it cannot all be resident (WDDM counts allocations it has paged out to system
@@ -6628,6 +6636,23 @@ impl Images {
         v.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes));
         let top = v.iter().take(n).map(|(k, i)| format!("{}x{}x{} {:?} {} MiB{}", k.width, k.height, k.layers, k.format, i.bytes >> 20, if i.gpu_written { " GPU-written" } else { "" })).collect::<Vec<_>>().join(", ");
         (gw, tex, top)
+    }
+
+    /// Cached images by size and format, the largest groups first (the memory census): GPU-written
+    /// ones marked, those in system memory counted apart.
+    fn by_size(&self, n: usize) -> String {
+        let mut m: HashMap<(u32, u32, u32, vk::Format, bool), (u32, u64, u64)> = HashMap::default();
+        for (k, i) in self.map.iter() {
+            let e = m.entry((k.width, k.height, k.layers, k.format, i.gpu_written)).or_default();
+            e.0 += 1;
+            e.1 += i.bytes;
+            if i.mem.in_system() {
+                e.2 += i.bytes;
+            }
+        }
+        let mut v: Vec<_> = m.into_iter().collect();
+        v.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+        v.iter().take(n).map(|((w, h, l, f, gw), (c, b, s))| format!("{c} x {w}x{h}x{l} {f:?}{} {} MiB{}", if *gw { " GPU-written" } else { "" }, b >> 20, if *s > 0 { format!(" ({} in system memory)", s >> 20) } else { String::new() })).collect::<Vec<_>>().join(", ")
     }
 
     /// Textures (not GPU-written): [their bytes, about those of the top mip of the large ones (1024
