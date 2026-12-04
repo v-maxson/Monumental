@@ -238,6 +238,7 @@ fn sampler() {
     };
     let gpu = add("\\GPU Engine(*engtype_3D)\\Utilization Percentage");
     let vram = add("\\GPU Process Memory(*)\\Dedicated Usage");
+    let card_vram = add("\\GPU Adapter Memory(*)\\Dedicated Usage");
     let cpu = add("\\Process(*)\\% Processor Time");
     // Rates need two collections.
     unsafe { PdhCollectQueryData(q) };
@@ -295,7 +296,10 @@ fn sampler() {
                     None => {}
                 }
             }
-            OTHERS_VRAM.store(vram_other as u64, std::sync::atomic::Ordering::Relaxed);
+            // (Processes' counts include memory not on the card, dwm.exe's 4.5 GB beside the whole
+            // card's 0.77 GB on an RTX 5070: others are at most the card's use less ours.)
+            let card = card_vram.and_then(|c| unsafe { values(c, PDH_FMT_DOUBLE) }.into_iter().find(|(inst, _)| inst.to_ascii_uppercase().contains(want))).map_or(f64::MAX, |(_, v)| v);
+            OTHERS_VRAM.store(vram_other.min((card - vram_ours).max(0.0)) as u64, std::sync::atomic::Ordering::Relaxed);
             // (Each time others' dedicated memory passes another 4 GiB: who holds it. A player's
             // 12 GB card had others at 11.7 GB, so the image cache kept to half its budget,
             // without the log naming them: issue #5, 2026-11-24.)
