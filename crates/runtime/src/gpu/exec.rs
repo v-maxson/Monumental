@@ -7172,15 +7172,14 @@ fn snap_count(bytes: u64, anew: bool) {
 /// Index buffers drawn from snapshots (draws, bytes; reuses included).
 pub(super) static INDEX_SNAPS: AtomicU64 = AtomicU64::new(0);
 pub(super) static INDEX_SNAP_BYTES: AtomicU64 = AtomicU64::new(0);
-/// Snapshot space per slot (`snap_segment`). 16 MiB a slot in the CPU-visible
-/// video heap (the PCIe BAR window, ~214 MiB here, shared with the driver and
-/// every process) filled it after 13 slots in every boot: each executor's
-/// next allocation failed and it never took a snapshot again (all 28 within
-/// minutes), and a walk boot quit with the heap at 213 MiB of 214 as the
-/// driver logged an out-of-memory error and lost the GPU (FINDINGS.md
-/// 2026-11-10 evening). A batch's snapshots are small (~100 bytes on
-/// average; index buffers up to `snap_index`).
-const SNAP_SEG: u64 = 4 << 20;
+/// Snapshot space per slot (`snap_segment`). A batch's snapshots are small
+/// (~100 bytes on average; index buffers up to `snap_index`, those past the
+/// room left read from guest memory): on the benchmark route no batch took
+/// more than 57 KiB. Large segments filled the CPU-visible video heap (the
+/// PCIe BAR window, ~214 MiB without resizable BAR, shared with the driver
+/// and every process): at 16 MiB a slot it was full after 13 slots, and the
+/// driver lost the GPU.
+const SNAP_SEG: u64 = 256 << 10;
 /// The most snapshot space this process keeps in the CPU-visible video heap
 /// (`snap_segment`); the rest is in system memory.
 const BAR_SNAP_CAP: u64 = 32 << 20;
