@@ -250,11 +250,18 @@ fn decode_into(file: &[u8], out: &mut Decoded) -> bool {
     true
 }
 
-thread_local! {
-    /// This thread's buffer for a file's decoded data (`with_cache`): ~2 MB
-    /// a pipeline with the driver's shared block, which a fresh allocation
-    /// committed page by page on every creation.
-    static DATA: std::cell::RefCell<Decoded> = std::cell::RefCell::new(Decoded::default());
+/// Buffers for a file's decoded data between creations (`with_cache`): ~2 MB
+/// a pipeline with the driver's shared block, which a fresh allocation
+/// committed page by page on every creation. At most SPARE_DATA are kept (one
+/// a thread held ~3.5 MB on every thread that ever made a pipeline).
+static DATA: Mutex<Vec<Decoded>> = Mutex::new(Vec::new());
+const SPARE_DATA: usize = 8;
+
+fn keep_data(d: Decoded) {
+    let mut g = DATA.lock();
+    if g.len() < SPARE_DATA {
+        g.push(d);
+    }
 }
 
 /// Pipeline files used as they were, whose last use the `pcache-touch`
@@ -517,9 +524,9 @@ pub fn with_cache<T>(kind: char, key: u64, create: impl FnOnce(vk::PipelineCache
     let file = path.as_ref().and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
     lap(6, &mut t);
     let whole = !file.starts_with(MAGIC);
-    // (Taken out of the thread's slot while in use: `create` may make
-    // another pipeline.)
-    let mut decoded = DATA.with(|b| std::mem::take(&mut *b.borrow_mut()));
+    // (Taken out of the spares while in use: `create` may make another
+    // pipeline.)
+    let mut decoded = DATA.lock().pop().unwrap_or_default();
     if !decode_into(&file, &mut decoded) {
         decoded.data.clear();
         decoded.block_at = None;
@@ -540,7 +547,7 @@ pub fn with_cache<T>(kind: char, key: u64, create: impl FnOnce(vk::PipelineCache
     CREATING.fetch_sub(1, Ordering::Relaxed);
     lap(2, &mut t);
     if cache == vk::PipelineCache::null() {
-        DATA.with(|b| *b.borrow_mut() = decoded);
+        keep_data(decoded);
         return r;
     }
     if let Some(p) = &path {
@@ -597,7 +604,7 @@ pub fn with_cache<T>(kind: char, key: u64, create: impl FnOnce(vk::PipelineCache
     }
     unsafe { d.destroy_pipeline_cache(cache, None) };
     lap(5, &mut t);
-    DATA.with(|b| *b.borrow_mut() = decoded);
+    keep_data(decoded);
     r
 }
 
