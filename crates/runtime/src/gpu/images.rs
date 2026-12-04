@@ -6652,7 +6652,15 @@ impl Images {
         }
         let mut v: Vec<_> = m.into_iter().collect();
         v.sort_by(|a, b| b.1.1.cmp(&a.1.1));
-        v.iter().take(n).map(|((w, h, l, f, gw), (c, b, s))| format!("{c} x {w}x{h}x{l} {f:?}{} {} MiB{}", if *gw { " GPU-written" } else { "" }, b >> 20, if *s > 0 { format!(" ({} in system memory)", s >> 20) } else { String::new() })).collect::<Vec<_>>().join(", ")
+        let groups = v.iter().take(n).map(|((w, h, l, f, gw), (c, b, s))| format!("{c} x {w}x{h}x{l} {f:?}{} {} MiB{}", if *gw { " GPU-written" } else { "" }, b >> 20, if *s > 0 { format!(" ({} in system memory)", s >> 20) } else { String::new() })).collect::<Vec<_>>().join(", ");
+        // (Textures by their last use, in flips: what a smaller cache would give up.)
+        let frame = super::FRAMES.load(std::sync::atomic::Ordering::Relaxed);
+        let mut age = [0u64; 5];
+        for i in self.map.values().filter(|i| !i.gpu_written) {
+            let a = frame.saturating_sub(i.used.get());
+            age[[60, 600, 1800, 3600].iter().position(|&l| a <= l).unwrap_or(4)] += i.bytes;
+        }
+        format!("{groups}; textures last used within 60 flips {} MiB, 600 {} MiB, 1,800 {} MiB, 3,600 {} MiB, longer ago {} MiB", age[0] >> 20, age[1] >> 20, age[2] >> 20, age[3] >> 20, age[4] >> 20)
     }
 
     /// Textures (not GPU-written): [their bytes, about those of the top mip of the large ones (1024
