@@ -870,6 +870,7 @@ fn reap_spans() {
     let t_images = t.elapsed();
     super::resident::maybe_unback();
     super::images::maybe_evict();
+    super::images::trim_pools();
     crate::mem::retry_deferred();
     let ns = t.elapsed().as_nanos() as u64;
     REAP_NS[0].fetch_add(ns, Ordering::Relaxed);

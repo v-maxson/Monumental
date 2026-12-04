@@ -2058,8 +2058,9 @@ fn free_batched(held: Vec<(vk::Buffer, vk::DeviceMemory)>) {
 /// all again once the GPU was done (in play 0.24 ms a MiB uploaded against
 /// 0.05 from the pool, FINDINGS.md 2026-11-02 night).
 struct StagingPool {
-    /// Free buffers per class: buffer, memory, mapped pointer.
-    free: [Vec<(vk::Buffer, vk::DeviceMemory, usize)>; STAGING_CLASSES],
+    /// Free buffers per class: buffer, memory, mapped pointer, when given back (`pool_clock_ms`;
+    /// oldest first).
+    free: [Vec<(vk::Buffer, vk::DeviceMemory, usize, u64)>; STAGING_CLASSES],
     /// Bytes on the free lists (at most `STAGING_POOL_MAX`).
     bytes: u64,
     /// The pool's allocations, free or in use, by memory: class, pointer.
@@ -2095,7 +2096,7 @@ fn staging_take(size: u64) -> Result<Staging, String> {
         if e.is_some() {
             p.bytes -= 64 << 10 << k;
         }
-        e
+        e.map(|(buf, mem, ptr, _)| (buf, mem, ptr))
     };
     if let Some((buf, mem, ptr)) = hit {
         STAGING_STATS[0].fetch_add(1, Relaxed);
@@ -2118,7 +2119,7 @@ fn staging_free(buf: vk::Buffer, mem: vk::DeviceMemory) {
             if let Some(&(k, ptr)) = p.owned.get(&mem) {
                 let n = 64u64 << 10 << k;
                 if p.bytes + n <= STAGING_POOL_MAX {
-                    p.free[k].push((buf, mem, ptr));
+                    p.free[k].push((buf, mem, ptr, pool_clock_ms()));
                     p.bytes += n;
                     return;
                 }
@@ -2131,6 +2132,59 @@ fn staging_free(buf: vk::Buffer, mem: vk::DeviceMemory) {
         c.device.destroy_buffer(buf, None);
         c.device.unmap_memory(mem);
         c.device.free_tracked(mem, None);
+    }
+}
+
+/// How long the pools keep an upload buffer no upload takes again (`trim_pools`).
+const POOL_IDLE_MS: u64 = 10_000;
+
+fn pool_clock_ms() -> u64 {
+    crate::log::elapsed_ms() as u64
+}
+
+/// Frees the staging and GPU detiling buffers the pools kept that no upload took for POOL_IDLE_MS
+/// (completion thread, `exec::reap_spans`; at most every second): a burst's buffers stay only
+/// while uploads take them again.
+pub fn trim_pools() {
+    use std::sync::atomic::Ordering::Relaxed;
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = pool_clock_ms();
+    if now < LAST.load(Relaxed) + 1000 {
+        return;
+    }
+    LAST.store(now, Relaxed);
+    let idle = |at: u64| now.saturating_sub(at) >= POOL_IDLE_MS;
+    let mut staging = Vec::new();
+    if let Some(p) = STAGING_POOL.lock().as_mut() {
+        for (k, list) in p.free.iter_mut().enumerate() {
+            let n = list.iter().take_while(|e| idle(e.3)).count();
+            p.bytes -= n as u64 * (64 << 10 << k);
+            for e in list.drain(..n) {
+                p.owned.remove(&e.1);
+                staging.push(e);
+            }
+        }
+    }
+    let detile = IMAGES
+        .try_lock()
+        .and_then(|mut g| {
+            let im = g.as_mut()?;
+            let (old, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut im.detile_free).into_iter().partition(|b| idle(b.3));
+            im.detile_free = keep;
+            Some(old)
+        })
+        .unwrap_or_default();
+    let c = ctx();
+    unsafe {
+        for (buf, mem, _, _) in staging {
+            c.device.destroy_buffer(buf, None);
+            c.device.unmap_memory(mem);
+            c.device.free_tracked(mem, None);
+        }
+        for (buf, mem, _, _) in detile {
+            c.device.destroy_buffer(buf, None);
+            c.device.free_tracked(mem, None);
+        }
     }
 }
 
@@ -2494,8 +2548,8 @@ pub struct Images {
     inflight: std::collections::VecDeque<(vk::CommandBuffer, vk::Fence, vk::QueryPool, Held)>,
     spare_cmds: Vec<(vk::CommandBuffer, vk::Fence, vk::QueryPool)>,
     /// GPU detiling's video-memory buffers not in use: (buffer, memory,
-    /// capacity).
-    detile_free: Vec<(vk::Buffer, vk::DeviceMemory, u64)>,
+    /// capacity, when given back (`pool_clock_ms`)).
+    detile_free: Vec<(vk::Buffer, vk::DeviceMemory, u64, u64)>,
     /// GPU detiling's transfers on the copy queue: its command pool (made
     /// on first use), spare command buffers, and the timeline its copies
     /// signal with `copy_value` (the main queue's part waits on it).
@@ -4538,7 +4592,8 @@ impl Images {
     /// powers of two up to DETILE_KEEP; larger ones exact and not kept).
     fn detile_take(&mut self, size: u64) -> Result<(vk::Buffer, vk::DeviceMemory, u64), String> {
         if let Some(i) = self.detile_free.iter().enumerate().filter(|(_, b)| b.2 >= size).min_by_key(|(_, b)| b.2).map(|(i, _)| i) {
-            return Ok(self.detile_free.swap_remove(i));
+            let (b, m, cap, _) = self.detile_free.swap_remove(i);
+            return Ok((b, m, cap));
         }
         let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST;
         let cap = if size > DETILE_KEEP { size } else { size.next_power_of_two().clamp(1 << 20, DETILE_KEEP) };
@@ -4555,7 +4610,7 @@ impl Images {
         for b in v {
             let kept: u64 = self.detile_free.iter().map(|b| b.2).sum();
             if b.2 <= DETILE_KEEP && kept + b.2 <= DETILE_POOL {
-                self.detile_free.push(b);
+                self.detile_free.push((b.0, b.1, b.2, pool_clock_ms()));
                 continue;
             }
             unsafe {
