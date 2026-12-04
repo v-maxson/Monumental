@@ -5528,8 +5528,10 @@ fn global_barrier(cmd: vk::CommandBuffer) {
     unsafe { ctx().device.cmd_pipeline_barrier(cmd, vk::PipelineStageFlags::ALL_COMMANDS, vk::PipelineStageFlags::ALL_COMMANDS, vk::DependencyFlags::empty(), &[mb], &[], &[]) };
 }
 
-/// SGPR data ring space per slot.
-const RING_SEG: u64 = 4 << 20;
+/// SGPR data ring space per slot (a batch that would pass it is submitted
+/// first): on the benchmark route 15 of 4.6 million batches took more than
+/// 1 MiB, the largest 2 MiB.
+const RING_SEG: u64 = 1 << 20;
 /// A slot's SGPR data ring in video memory (`tune ring_vram`): its size,
 /// the most this process holds of them in the CPU-visible heap (its room
 /// kept at BAR_RESERVE, as the snapshots' is), and how much it holds.
