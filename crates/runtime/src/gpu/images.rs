@@ -499,7 +499,8 @@ fn tls_cap() -> usize {
 #[derive(Default)]
 struct Tls {
     lookup_gen: u64,
-    /// The cap `keys` and `views` were made with (`tls_cap`).
+    /// The most entries `keys` and `views` hold (`tls_cap`): they grow to it as the thread needs
+    /// (made at it, they took ~6.6 MB on every thread that touched an image).
     cap: usize,
     /// Resolved keys with the generations they hold for (GPU_IMAGES_GEN, the T#'s `base_gen`).
     keys: HashMap<([u32; 8], bool), (Option<ImageKey>, u64, u32)>,
@@ -516,7 +517,7 @@ struct Tls {
 pub static ANISO: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 thread_local! {
-    static TLS: std::cell::RefCell<Tls> = std::cell::RefCell::new(Tls { cap: tls_cap(), keys: memo_map_of(tls_cap()), views: memo_map_of(tls_cap()), ..Tls::default() });
+    static TLS: std::cell::RefCell<Tls> = std::cell::RefCell::new(Tls { cap: tls_cap(), ..Tls::default() });
 }
 
 /// `f` on this thread's memos, those valid for one LOOKUP_GEN emptied if
