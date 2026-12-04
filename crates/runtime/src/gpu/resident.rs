@@ -1569,6 +1569,14 @@ pub fn mirror_bytes() -> Option<u64> {
     Some((g.mems.iter().filter(|&&x| x != vk::DeviceMemory::null()).count() as u64 + g.spare.is_some() as u64) * BLOCK)
 }
 
+/// The mirror's blocks' pages bound to none (unbound, reused first by `take_page`), in MiB; None
+/// while the backing is busy.
+pub fn mirror_free_mib() -> Option<u64> {
+    let m = MIRROR.get()?;
+    let g = m.blocks.try_lock()?;
+    Some((g.free.len() as u64 * m.page) >> 20)
+}
+
 /// `take_page`'s answer while another thread makes the spare block under pressure: `back_in` then
 /// waits for it with the backing's lock released (`SPARE_WAIT`) and claims on.
 const SPARE_BUSY: &str = "vkAllocateMemory (mirror block): the spare block is still being made";
