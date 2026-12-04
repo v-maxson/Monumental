@@ -2768,7 +2768,7 @@ This happens when other software takes that range. Restart the PC and try again.
     let stack = stack.max(8 << 20);
     let main_t = thread::new_thread(&name, eboot.entry, 0, stack, prio);
     let eboot2 = eboot.clone();
-    thread::spawn_host(
+    thread::spawn_guest_host(
         &name,
         stack as usize + (1 << 20),
         Box::new(move || {

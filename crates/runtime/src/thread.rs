@@ -415,7 +415,19 @@ pub fn sleep_or_wake(d: std::time::Duration, waker: &Waker) -> bool {
     }
 }
 
+/// Starts a host thread with `stack_size` bytes of stack reserved, committed as it grows (host
+/// code probes its stack).
 pub fn spawn_host(name: &str, stack_size: usize, f: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+    start_host(name, stack_size, windows_sys::Win32::System::Threading::STACK_SIZE_PARAM_IS_A_RESERVATION, f)
+}
+
+/// Starts a host thread for guest code, its whole stack committed: the title's code does not probe
+/// its stack, and a frame past the guard page would fault.
+pub fn spawn_guest_host(name: &str, stack_size: usize, f: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+    start_host(name, stack_size, 0, f)
+}
+
+fn start_host(name: &str, stack_size: usize, flags: u32, f: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
     use windows_sys::Win32::System::Threading::{CreateThread, SetThreadDescription};
     unsafe extern "system" fn proc_(param: *mut std::ffi::c_void) -> u32 {
         let f = unsafe { Box::from_raw(param as *mut Box<dyn FnOnce() + Send>) };
@@ -425,7 +437,7 @@ pub fn spawn_host(name: &str, stack_size: usize, f: Box<dyn FnOnce() + Send>) ->
     let stack = (stack_size + 0xFFFF) & !0xFFFF;
     let param = Box::into_raw(Box::new(f)) as *mut std::ffi::c_void;
     let mut tid = 0u32;
-    let h = unsafe { CreateThread(std::ptr::null(), stack, Some(proc_), param, 0, &mut tid) };
+    let h = unsafe { CreateThread(std::ptr::null(), stack, Some(proc_), param, flags, &mut tid) };
     if h.is_null() {
         drop(unsafe { Box::from_raw(param as *mut Box<dyn FnOnce() + Send>) });
         return Err(std::io::Error::last_os_error());
@@ -441,7 +453,7 @@ pub fn spawn_host(name: &str, stack_size: usize, f: Box<dyn FnOnce() + Send>) ->
 /// Starts a host thread that runs a guest thread function.
 pub fn spawn(t: &'static GuestThread) -> std::io::Result<()> {
     let host_stack = (t.stack_size as usize).max(256 << 10) + (1 << 20);
-    spawn_host(
+    spawn_guest_host(
         &t.name(),
         host_stack,
         Box::new(move || {
